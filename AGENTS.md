@@ -267,7 +267,7 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `web\` | The page: `index.html`, `app.css`, `theme.js`, `js\*.js` (own code), `kit\` (vendored, **never edit**). Embedded in the release binary (rust-embed); a debug build reads it from disk. |
 | `installer\` | WiX 5 sources (`Package.wxs`) and `build.ps1`; `openxclient.ico` (icon of the program and its shortcuts) and `icon.ps1`, which draws it. |
 | `build.rs` | Puts the icon and the version details (product name, description, version of `Cargo.toml`) into `openxclient.exe` through `winresource` (needs `rc.exe` of the Windows SDK). |
-| `tools\` | PowerShell probes and load tests against a Milestone system: read section 7 before running any. `*-result.txt` are outputs and are ignored. `check-agents.ps1` checks the tree against the rules a script can check (0.11, section 11). |
+| `tools\` | PowerShell probes and load tests against a Milestone system: read section 7 before running any. `*-result.txt` are outputs and are ignored. `check-agents.ps1` checks the tree against the rules a script can check (0.11, section 11). `install-assistant.ps1` sets up the assistant's helper on the computer of the service (4.5); it touches no Milestone system. |
 | `site\` | Website and documentation (Astro Starlight; own `package.json`, `.npmrc` with `ignore-scripts=true`). Its look is the community look of the owner's other Starlight sites (MS Community Plugins, oadm.app), taken over in `site\src\community\` (header with three notches, start page, strips, footer; `community.css` with OpenXClient's yellow as primary colour; what it shows in `site\src\community.config.mjs`), the Inter font served from the site itself (`@fontsource-variable/inter`). Pages: the start page (`index.mdx`, `Landing.astro`), Docs overview (`docs.mdx`), Download (`download.mdx`: the latest MSI of the GitHub releases, unsigned, said plainly), the Changelog written from `CHANGELOG.md` with `CHANGELOG.md` itself to download (`scripts\changelog.mjs`), 404. Offline (`src\offline.mjs`) there is no start page, Download, 404, search, GitHub or edit link. `site\src\data\features.json` is the feature completeness sheet (`areas` compared with Milestone's clients, `extras` (only in OpenXClient), `service`, `limitations`; drawn by `site\src\components\FeatureStatus.astro` and `StatusMark.astro`, its percentage reckoned at build time in `site\src\lib\features.ts`, section 8); docs in `start\`, `guide\`, `viewing\`, `help\` (`limits.md`: every limit in one place) and `project\`. Sentences of the product quoted there must be those of the code. Screenshots: `site\src\assets\screens\*.png` (1600 × 1000, from a running instance), described in `site\src\data\screens.json`, taken again before every release (`RELEASING.md`); how they are anonymised is a row of section 9. A press on a picture opens it large in a dialog (`site\src\components\ImageZoom.astro`, on every page through `PageFrame.astro`; pictures inside a link are left alone), on a phone at a size to read and pan. |
 | `prod\` | The owner's private notes for the first release. **Ignored by git**, never in the repository. |
 | `.github\` | Workflows `ci.yml`, `dependencies.yml`, `pages.yml`, `release.yml`; `dependabot.yml`, `CODEOWNERS`, issue templates, PR template (section 3). |
@@ -1350,6 +1350,11 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   asking), none is said in red, and Run refuses until every name is chosen. A plan that only shows things
   runs at once; any other runs on Run, step by step through the routes the page uses anyway, each with its own
   Activity entry (a camera already in the group is "Already in <group>" on its step, not a plain Done); after a failure "Run the rest" goes on from the step that failed. The plan itself writes no entry.
+- `tools\install-assistant.ps1` sets up one computer, elevated: the MSI (`-Msi`), the model checked by its SHA-256 (`-Model`,
+  `-ModelSha256`), the Windows build of llama.cpp `-LlamaTag` (b13409; CUDA when an NVIDIA card is found, the zips checked
+  against the SHA-256 GitHub lists), all in `%ProgramFiles%\OpenXClient Assistant`, and the scheduled task "OpenXClient
+  assistant helper" that runs llama-server as LOCAL SERVICE on 127.0.0.1 at every start; then it waits for `/health`.
+  `-Remove` takes task and folder away. The first setup and the address under Connection › Assistant stay for a person.
 - Lines: "assistant asked id chars waiting", "assistant answered id steps ms", "assistant did not answer id ms said",
   "assistant cancelled id"; the question's words are never written. Reading a job is polled (DEBUG).
 
@@ -2918,7 +2923,8 @@ A test system is somebody's working video system. These rules are not optional.
     answers 200.
 13. Tools: `tools\probe.ps1` and `tools\probe-camera.ps1` only read. `tools\userrolesadd.ps1` writes.
     `tools\shifttest.ps1` writes through the product. `tools\loadramp.ps1`: see rule 5, and so is
-    `tools\mprod.ps1` (the same failure in as few lines as possible, for Milestone).
+    `tools\mprod.ps1` (the same failure in as few lines as possible, for Milestone). `tools\install-assistant.ps1`
+    changes the computer it runs on only (an MSI, a folder, a scheduled task), never Milestone.
 
 ---
 
