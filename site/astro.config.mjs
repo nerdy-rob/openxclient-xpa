@@ -62,6 +62,7 @@ export default defineConfig({
 						{ label: 'External identity provider', slug: 'start/external-identity-provider' },
 						{ label: 'Install as app', slug: 'start/install-as-app' },
 						{ label: 'Smart bar', slug: 'start/smart-bar' },
+						{ label: 'Assistant', slug: 'start/assistant' },
 					],
 				},
 				{

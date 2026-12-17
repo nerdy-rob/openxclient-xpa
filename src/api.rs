@@ -32,6 +32,7 @@ use crate::win;
 use crate::windows_login;
 
 mod alarms;
+mod assistant;
 mod assignees;
 mod archives;
 mod certificate;
@@ -368,6 +369,8 @@ pub struct AppState {
     pub signins: SignIns,
     /// The sign-ins through an external identity provider that are on their way.
     pub external: external::Flows,
+    /// Questions to the assistant on their way, and answers waiting to be read.
+    pub assistant: assistant::Asks,
     /// Served over HTTPS: the session cookie is then only sent encrypted.
     pub secure: bool,
     /// The certificate of the page, when it is served over HTTPS.
@@ -790,7 +793,7 @@ fn shown_query(query: Option<&str>) -> String {
 
 /// What the page asks for every few seconds: a line only as detail, unless something is off.
 fn polled(method: &Method, path: &str) -> bool {
-    *method == Method::GET && (matches!(path, "/api/status" | "/api/session" | "/api/log" | "/api/log/settings" | "/api/reports" | "/api/exports" | "/api/licenses/devices" | "/api/servers" | "/api/alarms/changes" | "/api/roleeditor/overall") || path.starts_with("/api/status/"))
+    *method == Method::GET && (matches!(path, "/api/status" | "/api/session" | "/api/log" | "/api/log/settings" | "/api/reports" | "/api/exports" | "/api/licenses/devices" | "/api/servers" | "/api/alarms/changes" | "/api/roleeditor/overall") || path.starts_with("/api/status/") || path.starts_with("/api/assistant/"))
 }
 
 /// Stands before every route. Gives the request its id (the one the page sent, or a new one),
@@ -1171,6 +1174,8 @@ async fn session(State(app): State<App>, headers: HeaderMap) -> Response {
         "setup": !stored(&app),
         // Whether this build carries the documentation: the page shows its link only then.
         "docs": crate::has_docs(),
+        // Whether an administrator set up the assistant: the page offers it only then.
+        "assistant": me.is_some() && assistant::address(&app).is_some(),
         "why": why,
     }));
     // A remembered session is used: its cookie lasts 30 days from now again.
@@ -1622,7 +1627,7 @@ async fn begin_session(app: &App, client: Milestone, name: String, sid: String, 
     let may = me.may().await;
     let detail = [if external { "Through an external identity provider" } else { "" }, if admin { "" } else { "Not an administrator: Milestone decides what this login may see and change" }];
     app.store.audit(&name, "Signed in", &detail.into_iter().filter(|d| !d.is_empty()).collect::<Vec<_>>().join(". "), true);
-    Ok(([(header::SET_COOKIE, session_cookie(app, &token, remember))], Json(json!({ "user": name, "admin": admin, "may": may, "reason": reasons::asked(app, &me), "tour": tour_owed(app) }))).into_response())
+    Ok(([(header::SET_COOKIE, session_cookie(app, &token, remember))], Json(json!({ "user": name, "admin": admin, "may": may, "reason": reasons::asked(app, &me), "tour": tour_owed(app), "assistant": assistant::address(app).is_some() }))).into_response())
 }
 
 /// The setting that says the first-start tour was shown: when and to whom.
@@ -3262,6 +3267,9 @@ pub fn routes() -> Router<App> {
         .route("/api/roleeditor/roles/{id}/groups/{resource}", get(roles::get_groups).put(roles::put_group_permissions))
         .route("/api/roleeditor/roles/{id}/groups/{resource}/{group}", get(roles::get_group_permissions))
         .route("/api/audit", get(audit))
+        .route("/api/settings/assistant", get(assistant::settings).put(assistant::put_settings))
+        .route("/api/assistant", post(assistant::ask))
+        .route("/api/assistant/{id}", get(assistant::answer).delete(assistant::cancel))
         .route("/api/audit/csv", get(logcsv::activity))
         .route("/api/milestone/logs/{kind}", get(milestone_log))
         .route("/api/milestone/logs/{kind}/facets", get(milestone_log_facets))
@@ -3650,6 +3658,7 @@ mod tests {
             sessions: Mutex::new(HashMap::new()),
             signins: Default::default(),
             external: Default::default(),
+            assistant: Default::default(),
             secure: false,
             tls: None,
             place: Place::new(std::env::temp_dir().join(format!("oxc-test-data-{name}")), "127.0.0.1:0"),

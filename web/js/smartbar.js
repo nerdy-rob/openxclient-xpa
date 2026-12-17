@@ -18,6 +18,7 @@ import { lastStatus, rereadTree } from './status.js';
 import { serversData, rereadServers } from './servers.js';
 import * as dialogs from './dialogs.js';
 import { formDialog, momentField } from './ui.js';
+import { askAssistant } from './assistant.js';
 
 const MOST = 50; // rows shown: the best of what matches
 const RECENT = 10; // picks remembered per user
@@ -179,6 +180,7 @@ function commands() {
     mode === 'viewing' ? cmd('Client Settings', ic('tune'), () => shell.settings(), 'options preferences key') : null, // as in the corner: in the Viewing mode only (owner's decision)
     theme() === 'light' ? cmd('Dark theme', ic('moon'), () => setTheme('dark'), 'colours') : cmd('Light theme', ic('sun'), () => setTheme('light'), 'colours'),
     full ? cmd('Leave full screen', FULL, () => document.exitFullscreen?.().catch(() => {}), 'fullscreen') : cmd('Full screen', FULL, () => document.documentElement.requestFullscreen?.().catch(() => toast('The browser did not allow full screen.', { kind: 'bad' })), 'fullscreen'),
+    S.assistant ? cmd('Ask the assistant…', CHAT, () => askAssistant(), 'ai question plan chat') : null,
     onThisComputer() ? cmd('Assistant', CHAT, () => window.open(ASSISTANT, '_blank', 'noopener'), 'xprotect assistant ai ask chat') : null,
     S.docs ? cmd('Documentation', ic('help'), () => window.open('docs/index.html', '_blank', 'noopener'), 'help manual') : null,
     cmd(`Sign out ${S.user || ''}`.trim(), ic('logout'), () => shell.signOut(), 'log out leave'),
@@ -297,7 +299,10 @@ export function openSmartBar() {
 
   const paint = (stay = true) => {
     const was = stay ? rows[at]?.id : null;
-    const groups = results(all, input.value, only);
+    // With the assistant set up, what is typed can also go to it as a question.
+    const typed = input.value.trim();
+    const ask = S.assistant && typed && (!only || only.key === 'cmd') ? [{ id: 'cmd:ask', kind: 'cmd', title: `Ask the assistant: “${typed}”`, sub: '', icon: CHAT, run: () => askAssistant(typed) }] : [];
+    const groups = results([...ask, ...all], input.value, only);
     rows = groups.flatMap((g) => g.items);
     at = Math.max(0, was ? rows.findIndex((x) => x.id === was) : 0);
     let n = 0;

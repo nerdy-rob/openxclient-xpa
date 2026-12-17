@@ -301,6 +301,7 @@ async fn run(args: Vec<String>, stop: impl std::future::Future<Output = ()> + Se
         sessions: Mutex::new(HashMap::new()),
         signins: Default::default(),
         external: Default::default(),
+        assistant: Default::default(),
         secure: !plain,
         tls,
         place: api::Place::new(data.clone(), &listen),

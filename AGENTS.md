@@ -300,6 +300,7 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `api\timeprofiles.rs` | The calendar of a time profile of the kind Calendar (6.17): `calendar` adds an appointment (`appointment`) or a series (`series`), whole and checked, removes the one the page showed (`selection`: found by its values in a reading right before, with the selection the remove task's template offers), or does both for a change (add first); `appointment_words` / `series_words` for Activity. |
 | `api\archives.rs` | Archives of a recording storage (6.10): list with fill level and schedule (`of_storage`, `view`), new (`add`: POST, then the schedule with a PATCH), change (`update`), delete (`remove`, the last one only); the chain by retention time (`fits`, `neighbours`), the two forms of a schedule (`Schedule`), the read-back (`write`), the questions (`shrinks` of `servers.rs`, `fewer_pictures`, `costs_to_delete`) and the one before a storage with archives is removed (`go_along`). |
 | `api\servers.rs` | Recording server settings and parts, storages, failover servers and groups, mobile server. |
+| `api\assistant.rs` | The assistant (4.5): a question to the helper an administrator set (`SETTING`, `helper_address`: this computer only), asked as a job (`Asks`: one at a time, `OPEN_AT_MOST`, `ANSWER_WITHIN`, `KEPT_FOR`; routes `ask`, `answer`, `cancel`), the answer checked against `ACTIONS` (`checked`); what the helper is told (`instructions`, `schema`); routes `settings/assistant`. |
 | `api\reasons.rs` | A reason before playback and export (section 5.7): `asked`, `given`, `because`, the refusals `ARCHIVE_FIRST` / `EXPORT_FIRST`. |
 | `api\support.rs` | Server report (section 2.8): own ZIP writer (deflate and CRC from `flate2`; `stored_layout`, the headers of a stored ZIP with ZIP64 around files sent as they lie on disk, is also used by exports), `Cleaner`, `gather` / `pack`, routes `settings/report`. |
 | `datafolder.rs` | The data folder as the installer leaves it (`--prepare-data`): `prepare` (trusted, or set aside and made anew), `make`, `set_aside` (section 2.4). |
@@ -335,7 +336,7 @@ tokio-tungstenite for the events socket of the management server,
 rustls with ring through axum-server for the listener, rusqlite (bundled), rust-embed,
 windows-service, rcgen, x509-parser, p12-keystore, roxmltree, rust_xlsxwriter, flate2, zeroize.
 **No outbound client follows a redirect** (`redirect(Policy::none())` in `milestone.rs`,
-`recorders.rs` and the mobile-server probe), and clients are shared, never built per request.
+`recorders.rs`, the mobile-server probe and `api\assistant.rs`), and clients are shared, never built per request.
 
 ### 2.3 Frontend modules (`web\js\`)
 
@@ -378,6 +379,7 @@ windows-service, rcgen, x509-parser, p12-keystore, roxmltree, rust_xlsxwriter, f
 | `patrols.js` | Patrolling profiles: `patrolList` (a card per profile in the look of the Storage tab: preset → after N seconds → preset …, from the top again, what comes when it ends), the dialog of one (`profileDialog`: rows with a grip, dragged or moved with ↑ ↓; presets added through `pickDialog`, several at once), `patrolEntries` (Start and Stop patrolling for the menu of a live cell; waits 1.5 s at most for `running`). |
 | `alarms.js` | Alarm panel of the Viewing mode (`alarmCenter`, `alarmPictures`; 4.5). |
 | `exports.js` | Export dialog (`ask`, built of parts, each with its element and its share of the request) and the list of the user's exports with progress (`exportsCenter`). |
+| `assistant.js` | The assistant's dialog (4.5): `askAssistant(text)`; the question asked and followed, the plan as steps in words (`words`), its names found among what the page shows (`known`, `fits`, `resolve`; a name that fits several is chosen in a select), the steps run through the page's routes (`run`). |
 | `reasons.js` | The reason before recordings are opened (5.7): `askReason`, `openArchive`, `reasonOwed`, `heldReason`, `forgetReason`, `whenAsked`, `reasonOf`. |
 | `fields.js` | Controls from Milestone's definitions for "Rules and events" (`control`: switch, select, chips of a `separator`, time, link picker for `path` / `pathList`, number, text, list), `pickLinks` (built on `pickDialog`: a tab per kind; "All …" of a kind where Milestone allows all items, and the built-in "All cameras" groups, on top of their kind and on the cameras tab when the link may name the group), `thingsOf`, words of a choice (`choiceWords`, table `CHOICE_WORDS` equal to the one in `events.rs`), names of links (`names`, `nameOf`, `learn`, `forgetThings`; `ALL_GROUPS`, `EVENT_DEVICE`), `rows`, `filler(box)` (draws a step anew and keeps the focus on its control), `wizard` (also the frame of "Add hardware"; a step may be skipped); a `separator` of the seven days of the week is short chips in the browser's language from its first day of the week, written in Milestone's order (`dayWord`, `firstDay`; the work schedules write their days with `dayWord` too). |
 | `rules.js` | "Rules and events": tree node (`rulesNode`, keys `rx`, `rx:<kind>`, `rx:<kind>/<id>`; the kind `walls`, XVideo-Wall, only for administrators: `admin` of `KINDS`, `canKind`, `kindsShown`; menus also take `hooks.more`), lists of its seven kinds (`loadKind`, `needKind`, `whenRulesChange`; the event kinds `EVENT_KINDS` stand in the plain folder "Events", key `rx-events`, which opens nothing), menus (`rxActions`; `rowMenu`, the same for a row of a list), new / delete / trigger of the plain kinds, their pages (`rxPage`), what is typed on such a page with its save bar (`pageEdits`, also of rules and alarm definitions: one save at a time, what is typed meanwhile stays a change), `hooks` filled by rules and alarm definitions.; `hooks.list` holds how each kind draws its list (`show(items)`, its `bar`); `eventsOf(kind)`; a list answer's `names` are learned; `nameWords(x)` (the name, a built-in event in words) |
@@ -471,6 +473,7 @@ of the day before 0.1.0 was installed by the owner and set up with a real Milest
     (the one-time Activity note about role members an early version left behind).
   - `report`, `report.lastDaily` (written by the daily run only), `report.folderSaid` (the day the
     Activity entry about an unwritable report folder was made), `vmsInstanceId`.
+  - `assistant`: `{address}` of the assistant's helper (`http(s)://` localhost, `127.0.0.1` or `[::1]` with a port; empty is none).
   - `tourShown`: `{time, user}` of the one showing of the first-start tour (4.5); written once
     (`Store::try_claim_setting`, `INSERT OR IGNORE`), never changed or removed by the service.
   - `rules.unreadable`: ids of rules this service wrote that Milestone then could not read back; only
@@ -577,6 +580,7 @@ browser ──HTTPS──▶ guard ──▶ to_the_end ──▶ route handler 
    | 60 | checks of the redirect address (page External identity provider); PTZ preset changes; patrolling profile changes; sequence; status refresh; one alarm and who alarms may be assigned to (together); alarm definitions opened (each reads five lists); the lists of rules and of alarm definitions (each reads the lists of what they name) |
    | 30 | outputs switched; patrolling started or stopped; XVideo-Wall entries made, changed, deleted and shown now (together); alarm changes (reading); alarm changes made (up to 100 alarms count once); user-defined events triggered; rule changes (new, changed, made anew, copied); alarm definition changes (new, changed, copied); XProtect view changes (new, saved, deleted); time profile calendar changes |
    | 20 | external sign-ins begun, per address (100 for all); alarm list (newest 1000; changes 500) |
+   | 10 | questions to the assistant (besides: one open question a user, 8 for all, 429 "The assistant has too many questions to answer. …") |
    | 6 | Activity, Log and Milestone's logs as CSV (together) |
 
    Two give what there is instead of a 429: `data?refresh` (30 a minute throw the shared reading away,
@@ -765,6 +769,7 @@ configuration change Milestone announces, a new connection), and a copy read at 
 | Providers, issuer and keys of Milestone's identity server | one | 60 s (a failure too); a redirect address it takes 60 s | own writes, another server |
 | Exports | id | 24 h, 10 a user | download, owner, timer |
 | Counters (sign-in, `not_too_often`, page faults, PTZ) | user or address | 1 min | time |
+| Questions to the assistant and their answers (`api\assistant.rs`) | id, of one user | 8 open; an answer 10 min | its cancel or reading (the page deletes it), time |
 | XVideo-Wall: group members; event ids; entry fired | group; id; entry | 5 min; 512; 2 s | time |
 | Breaker, slots, HTTP clients, site id, log field names | server or host | run of the service | (few) |
 
@@ -946,7 +951,7 @@ some failed; the page must show them.
 
 | Area | Entry names and details |
 | --- | --- |
-| Own | "Signed out", "Rights changed" (Milestone's answer about the Administrators role changed in a session), "Log settings changed", "Server report downloaded", "Activity downloaded" ("1,100 entries as CSV, search 'x'"), "Log downloaded" ("12 lines as CSV, level 'warn', user 'x'"), "Milestone log downloaded" (log, range, search and filters as "Milestone log read" says them, "; 222 entries as CSV"), "Certificate replaced", "Certificate renewed", "Report folder", "Request stopped unexpectedly". |
+| Own | "Signed out", "Rights changed" (Milestone's answer about the Administrators role changed in a session), "Log settings changed", "Assistant settings changed" (`address: "old" -> "new"`), "Server report downloaded", "Activity downloaded" ("1,100 entries as CSV, search 'x'"), "Log downloaded" ("12 lines as CSV, level 'warn', user 'x'"), "Milestone log downloaded" (log, range, search and filters as "Milestone log read" says them, "; 222 entries as CSV"), "Certificate replaced", "Certificate renewed", "Report folder", "Request stopped unexpectedly". |
 | Users and roles | "Basic user updated" (`; new password at the next sign-in: off -> on`, by the user at the sign-in `on -> off (password changed)`; a new user with it: `…: on`) and "Basic user deleted" name the user, not its id (a deleted one leaves the user groups and the days of the work schedules); "View group deleted" for the view group of a deleted role (same request id as "Role deleted") or deleted by itself; "Group updated" for a user group, with `; ask for a reason: off -> on` (or `on -> off`; a new group that asks: `; ask for a reason: on`). |
 | Devices | "Camera changed" and "Device changed"; the latter names the kind: `Gate (microphone): name: "old" -> "new"`, `Gate (output), settings: generalSettings 1.outputTriggerTime: 500 -> 750`. "Output activated", "Output deactivated", "Output triggered": the output's name, one per press and outcome (also when Milestone did not say whether it happened, `ok=false`). |
 | Identity provider | "Identity provider created" / "changed" (`<name>; clientId: "old" -> "new", clientSecret: (changed)`) / "deleted", "Claim registered", "Registered claim removed" (`<provider>: <claim>`), "Claim added to role" (`<claim> = <value> → '<role>'`), "Claim removed from role" (`←`). "Signed in" says "Through an external identity provider". |
@@ -1314,8 +1319,10 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
 - Commands: the other mode, Live / Archive and "Go to a time…" (of what the hash shows), Alarms
   (`#viewing/alarms`), Client Settings (Viewing mode only), Light / Dark theme, Full screen,
   Assistant (only when the page's host is `localhost`, `127.0.0.1` or `[::1]`: opens XProtect Assistant at
-  `http://127.0.0.1:8000/` in a new tab, `noopener`; the page does not ask whether it runs), Documentation (when
-  built in), Sign out. **Nothing that deletes or changes Milestone.**
+  `http://127.0.0.1:8000/` in a new tab, `noopener`; the page does not ask whether it runs), "Ask the assistant…"
+  and, for what is typed, a row "Ask the assistant: “…”" (both only while it is set up, `S.assistant`; they open the
+  assistant's dialog, which changes nothing without its own Run), Documentation (when built in), Sign out.
+  **Nothing that deletes or changes Milestone.**
 - Sources: only what the page shows the user: the Viewing mode's reads (`viewing/cameras`,
   `viewing/views`, `viewing/xprotect`, `alarms?state=open`, kept 15 s to 2 min) and `tree.allNodes()`;
   no route of its own.
@@ -1323,6 +1330,27 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   inside, then the grey text, a subsequence last; whole word +10, recent pick +30 minus 2 per place,
   kinds of the shown mode +3, switched-off camera −5. At most **50 rows**, no count. Empty: Recent (10
   per user and browser, `oxc.smartbar.recent.<user>`, no alarms), commands, pages.
+
+**The assistant** (`assistant.js`, `api\assistant.rs`, owner's plan 2026-12-17):
+
+- An administrator sets the address of a helper on the computer of the service (a llama.cpp server or anything
+  that speaks the OpenAI chat API: `POST <address>/v1/chat/completions`, temperature 0, the plan's form as a JSON
+  Schema in `response_format`) under Connection › Assistant. Empty: no assistant, and nothing offers it.
+- Any signed-in user asks from the smart bar. The question is a job (`POST /api/assistant {text}`, 1 to 2000
+  characters; `GET /api/assistant/{id}`: `waiting` with `ahead`, `thinking` with `seconds`, `answered` with `plan`,
+  `failed` with `error`; `DELETE` cancels or forgets): the helper answers one at a time, within 5 minutes; a user has
+  one open question. The page asks every 2 s while its dialog is open, and closing the dialog cancels.
+- A plan is `{say, steps: [{action, …}]}` of the actions of `ACTIONS` only (show cameras, a camera group, a view,
+  the alarms, open a page; enable, disable, rename cameras; cameras into and out of a camera group; users into and
+  out of a role; basic users allowed to sign in or not), at most 20 steps; it names things by words, never by id.
+  Anything else is "The assistant answered with nothing OpenXClient can do." and a WARN line with why.
+- The page finds each name among what it shows the user (the trees, `viewing/cameras`, `viewing/views`,
+  `viewing/xprotect`, `S.data`): the one of that name, else those whose name holds it; several are a select
+  "Which “x”?", none is said in red, and Run refuses until every name is one thing. A plan that only shows things
+  runs at once; any other runs on Run, step by step through the routes the page uses anyway, each with its own
+  Activity entry; after a failure "Run the rest" goes on from the step that failed. The plan itself writes no entry.
+- Lines: "assistant asked id chars waiting", "assistant answered id steps ms", "assistant did not answer id ms said",
+  "assistant cancelled id"; the question's words are never written. Reading a job is polled (DEBUG).
 
 **XVideo-Wall** (`walls.js`, `wall.js`, owner's decisions 2026-12-16):
 
@@ -2962,11 +2990,14 @@ is kept in line with the code (last checked row by row 2026-12-16); keep it ther
   nothing and "what showed before" with Show now.
 - Installable as an app (no service worker).
 - Smart bar (Ctrl+K, key a Client Setting) in both modes.
+- The assistant (4.5): a question in words becomes a plan of OpenXClient actions from a helper on the computer of the
+  service, run after the user's Run.
 - First-start tour of five pages, once per installation (4.5).
 - UI consistency pass (2026-12): section headers, wording, sentence case.
 
 **Not exercised (built, but never run against a real system; for whoever looks into a report about one of them)**
 
+- The assistant: never against a real helper or Milestone; its dialog was seen only against a stand-in of the service.
 - Sign-in with an account of a real Active Directory domain, through Kerberos, or with the role held through a Windows
   group only (6.1).
 - The last part of an external sign-in, from the provider back to a session (6.1; tested with stand-ins).
@@ -3140,6 +3171,7 @@ hardware to another recording server and of hot standby.
 | A smart bar in both modes, Ctrl+K by default and a Client Setting; no Space alone as in the SmartBar plugin | Owner's wish, after the plugin; Space plays and pauses the Archive and types into fields. The key needs a modifier (or is an F key) and never one the page or the browser uses. |
 | The smart bar offers what the page shows the user already and has no route of its own | Rights stay where they are decided (the service's filtered reads and the tree); nothing new to guard. |
 | The smart bar never deletes or changes anything | A palette is pressed fast; what cannot be undone keeps its own dialog. |
+| The assistant is a plan of OpenXClient actions from a helper on the computer of the service (llama.cpp, OpenAI chat API), run by the page through its own routes after the user's Run (owner's decision, 2026-12-17) | The helper never acts and holds no login: every step is a route with its checks and its Activity entry, under the user's own login, so the assistant adds no right. Its address is this computer only, since the question goes to it in plain words. A processor takes minutes for an answer, so a question is a job the helper answers one at a time. |
 | The smart bar command Assistant opens XProtect Assistant (a separate app) in a new tab, offered only to a page opened on `localhost` (owner's decision, 2026-12-17) | XProtect Assistant serves its page to its own computer only, so the link works only in a browser there; the content security policy keeps the page from asking whether it runs, and the link needs no route. |
 | A change of an XProtect view other than its name makes it anew: new one first, under a name of its time, then the old one deleted, then the name | Owner's decision (`ApplyViewToView` is untried); a group takes no name twice, and a view that is never missing is worth a moment of two. |
 | Archive for everyone with Playback permission | Same rule as Milestone's own clients; time limits not enforced in v1. |

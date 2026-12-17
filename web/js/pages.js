@@ -494,6 +494,7 @@ export function settingsPage(main, { chrome, signOut }) {
   const body = h('div', {});
   const logging = h('div', { class: 'conn-sect' });
   const support = h('div', { class: 'conn-sect' });
+  const helper = h('div', { class: 'conn-sect' });
   fill(main, body, outcome);
 
   // The recording servers are asked only when "Check" is pressed: opening this page costs Milestone nothing.
@@ -626,6 +627,7 @@ export function settingsPage(main, { chrome, signOut }) {
       recorders,
       cert,
       logging,
+      helper,
       support,
       h('div', { class: 'cap' }, 'Signed in'),
       h('div', { class: 'group' }, h('div', { class: 'row' }, disc('user'), h('span', { class: 'grow' }, h('span', { class: 'title' }, S.user || '')), h('button', { class: 'pill', type: 'button', onclick: signOut }, 'Sign out'))),
@@ -676,6 +678,27 @@ export function settingsPage(main, { chrome, signOut }) {
       h('div', { class: 'bar end' }, save));
   };
 
+  // ---- the assistant: where its helper answers, on this computer (api/assistant.rs); empty is none
+  const loadHelper = async () => {
+    const now = await get('settings/assistant');
+    const address = h('ak-field', { value: now.address, placeholder: 'for example: http://127.0.0.1:8080', 'aria-label': 'Address of the assistant' });
+    const save = h('button', { class: 'pill primary', type: 'button' }, 'Save');
+    save.addEventListener('click', async () => {
+      if (save.classList.contains('busy')) return;
+      save.classList.add('busy');
+      await run(async () => {
+        const saved = await put('settings/assistant', { address: address.value || '' });
+        S.assistant = !!saved.address;
+        await loadHelper();
+      }, 'Assistant settings saved');
+      save.classList.remove('busy');
+    });
+    fill(helper,
+      h('div', { class: 'cap' }, 'Assistant'),
+      h('div', { class: 'group' }, h('div', { class: 'row' }, h('span', { class: 'grow' }, 'Address of the assistant'), address)),
+      h('div', { class: 'bar end' }, save));
+  };
+
   // ---- the server report: one file with everything that helps to find a fault
   const days = h('ak-select', { 'aria-label': 'Days of logs', value: '3' }, [1, 3, 7, 14].map((d) => h('option', { value: String(d) }, d === 1 ? '1 day' : `${d} days`)));
   const anonymise = h('ak-switch', { label: 'Anonymise names and addresses' });
@@ -707,5 +730,6 @@ export function settingsPage(main, { chrome, signOut }) {
   run(load);
   loadCert();
   run(loadLogging);
+  run(loadHelper);
   return { update: () => true };
 }

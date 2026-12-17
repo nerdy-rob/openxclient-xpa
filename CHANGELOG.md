@@ -10,6 +10,7 @@ short line in plain words (what the user gets, not how).
 ### Added
 
 - The smart bar has the command Assistant, which opens XProtect Assistant in a new tab when OpenXClient is opened on the computer where both run.
+- The assistant: ask in your own words from the smart bar, check the plan of steps it answers with, and run it. Its helper (a llama.cpp server) runs on the computer of the service, and an administrator enters its address under Connection.
 
 ## [0.2.0] - 2026-12-16
 

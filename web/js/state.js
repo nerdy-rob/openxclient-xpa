@@ -30,6 +30,7 @@ export function signedIn(answer) {
   S.reason = !!answer.reason; // a reason is asked before recordings are opened (reasons.js)
   S.tour = !!answer.tour; // the first-start tour is still owed by this installation (tour.js)
   if ('docs' in answer) S.docs = !!answer.docs;
+  S.assistant = !!answer.assistant; // an administrator set up the assistant (assistant.js)
 }
 
 const resets = new Set();

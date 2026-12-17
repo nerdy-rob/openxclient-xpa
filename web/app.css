@@ -1368,3 +1368,16 @@
   .tour-dots i { width: 6px; height: 6px; border-radius: 50%; background: var(--text); opacity: 0.25; transition: opacity var(--t1) var(--ease); }
   .tour-dots i.on { background: var(--accent); opacity: 1; }
 }
+
+/* The assistant (assistant.js): the plan as numbered steps, each a sentence with the names it found. */
+@layer app {
+  .as-state { margin-top: 8px; color: var(--sec); }
+  .as-state:empty { display: none; }
+  .as-say { margin: 8px 0 0; }
+  .as-steps { margin: 8px 0 0; padding-left: 20px; display: grid; gap: 6px; }
+  .as-step > span:first-child { display: inline; }
+  .as-step.done { color: var(--sec); }
+  .as-step .said { margin-left: 8px; }
+  .as-names ak-select { display: inline-block; min-width: 180px; vertical-align: middle; }
+  .as-missing { color: var(--red); }
+}

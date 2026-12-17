@@ -34,6 +34,7 @@ sentence. What OpenXClient does not do at all is on the [feature completeness](.
 | Cameras in a grid picked from the tree | 16 | no |
 | Rows of the [smart bar](../../start/smart-bar/) | 50 | no |
 | Recent picks of the smart bar, per user and browser | 10 | no |
+| Questions to the [assistant](../../start/assistant/) | one open per person, 8 for everybody, 10 a minute; answered one at a time within 5 minutes; 20 steps a plan | no |
 | Cells of a view | 64 | no |
 | PTZ calls a second per person | 5 | no |
 | A PTZ preset | a name of 256 characters, once per camera; a description of 1024 | no |
