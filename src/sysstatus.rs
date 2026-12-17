@@ -188,7 +188,7 @@ pub enum CamState {
 }
 
 impl CamState {
-    fn name(self) -> &'static str {
+    pub(crate) fn name(self) -> &'static str {
         match self {
             CamState::Online => "online",
             CamState::Offline => "offline",
@@ -727,6 +727,17 @@ impl SysStatus {
             rows.iter_mut().for_each(|h| h.camera_ids.retain(|id| seen.cameras.contains(&id.to_lowercase())));
         }
         json!({ "rows": rows, "at": inner.inventory_at.map(|t| t.to_rfc3339()) })
+    }
+
+    /// Every camera the user may see with the model of its hardware, by name: the camera report.
+    pub fn report(&self, seen: Option<&Visible>) -> Vec<(DeviceRow, String)> {
+        let inner = self.inner.lock().unwrap();
+        let mut rows: Vec<(DeviceRow, String)> = inner.rows(seen).into_iter().map(|r| {
+            let model = inner.hardware.iter().find(|h| h.id.eq_ignore_ascii_case(&r.hardware_id)).map(|h| h.model.clone()).unwrap_or_default();
+            (r, model)
+        }).collect();
+        rows.sort_by_cached_key(|(r, _)| (natural_key(&r.name), r.id.clone()));
+        rows
     }
 
     /// One hardware out of the snapshot, None when it is not known (yet). Does not count as looking.

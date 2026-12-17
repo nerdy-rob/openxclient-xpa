@@ -7,6 +7,12 @@ short line in plain words (what the user gets, not how).
 
 ## [Unreleased]
 
+### Added
+
+- The assistant downloads the camera report (every camera with its state, recording server, hardware, address and stream) as CSV.
+- The assistant sets the frame rate of cameras, renames several cameras by a pattern such as "Site A {n}", and makes a role with the rights live, archive or export; "All non-administrators" names every user who is in no administrator role.
+- A plan of the assistant is checked whole before its first step runs: a frame rate the camera does not take, two cameras with one new name or a role that exists already stop it before anything changes.
+
 ## [0.2.0-assistant.1] - 2026-12-17
 
 A pre-release of the fork with the assistant. The zip OpenXClient-Assistant-…-win-x64.zip holds the installer, the assistant's model and Install.cmd, which sets up both on one computer.

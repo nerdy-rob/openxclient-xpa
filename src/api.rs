@@ -3373,6 +3373,7 @@ pub fn routes() -> Router<App> {
         .route("/api/status/hardware", get(crate::sysstatus::get_hardware))
         .route("/api/status/devices", get(crate::sysstatus::get_devices))
         .route("/api/status/devices/{id}", get(crate::sysstatus::get_device))
+        .route("/api/status/cameras/csv", get(logcsv::cameras))
         .route("/api/status/refresh", post(crate::sysstatus::post_refresh))
         .route("/api/live/{camera}", get(live_view))
         .route("/api/walls", get(walls::list).post(walls::create))

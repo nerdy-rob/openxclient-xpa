@@ -174,6 +174,23 @@ export function sheet(part, defs, edit, none = 'Nothing configured', left = NONE
   return out.length ? out : h('ak-empty', { heading: none });
 }
 
+/** The bodies of changed values `[{ part, path, value }]`, one per part in the shape of the part. In a list the place
+ *  counts: the entries before are empty objects. The first step of a path is the part itself (there is one of each). */
+export function partBodies(changes) {
+  const bodies = {};
+  for (const { part, path, value } of changes) {
+    let at = (bodies[part] ||= {});
+    const steps = path.slice(1);
+    steps.forEach((step, i) => {
+      if (i === steps.length - 1) { at[step] = value; return; }
+      if (at[step] === undefined) at[step] = typeof steps[i + 1] === 'number' ? [] : {};
+      at = at[step];
+    });
+  }
+  const fix = (v) => (Array.isArray(v) ? Array.from(v, (one) => (one === undefined ? {} : fix(one))) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, one]) => [k, fix(one)])) : v);
+  return Object.fromEntries(Object.entries(bodies).map(([part, body]) => [part, fix(body)]));
+}
+
 // ---------- every value as an entry { tab, group, part, path, k, text, v, def }: what the purpose-made tabs and the search are built from
 
 /** The entries of chosen properties: `spec` rows are [tab, group, key, text, what to add to the definition]. */
@@ -384,18 +401,7 @@ export function pane(o) {
     if (consequence && !(await confirmDialog(consequence, { title: 'Save these changes?', ok: 'Save' }))) return false;
     for (const [key] of sent) flight.add(key);
     const saved = new Set();
-    // In a list the place counts: the ones before are empty objects.
-    const bodies = {};
-    for (const [, { part, path, value }] of sent) {
-      let at = (bodies[part] ||= {});
-      const steps = path.slice(1); // the first step is the part itself (there is one of each)
-      steps.forEach((step, i) => {
-        if (i === steps.length - 1) { at[step] = value; return; }
-        if (at[step] === undefined) at[step] = typeof steps[i + 1] === 'number' ? [] : {};
-        at = at[step];
-      });
-    }
-    const fix = (v) => (Array.isArray(v) ? Array.from(v, (one) => (one === undefined ? {} : fix(one))) : v && typeof v === 'object' ? Object.fromEntries(Object.entries(v).map(([k, one]) => [k, fix(one)])) : v);
+    const bodies = partBodies(sent.map(([, d]) => d));
     // The button turns until Milestone has answered and the page and the tree show what it has now.
     saveButton.disabled = drop.disabled = true;
     saveButton.classList.add('busy');
@@ -403,7 +409,7 @@ export function pane(o) {
     let own = false;
     try {
       for (const [part, body] of Object.entries(bodies)) {
-        const said = await put(part === o.own ? o.base : `${o.base}/${part}`, fix(body));
+        const said = await put(part === o.own ? o.base : `${o.base}/${part}`, body);
         if (said?.note) toast(said.note, { kind: 'warn' });
         own = own || part === o.own;
         // Switched on: shown as starting until the recording server runs it, not as the "disabled" of a moment ago.

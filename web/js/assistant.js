@@ -5,18 +5,23 @@
 // when Run is pressed, step by step, through the routes the page uses anyway, with the user's own login.
 //
 //   askAssistant(text)   opens the dialog; with text the question is asked at once
-import { h, toast, plural } from './util.js';
-import { get, post, put, del } from './api.js';
-import { S, reloadAll } from './state.js';
+import { h, toast, plural, byNameOf } from './util.js';
+import { get, post, put, del, download } from './api.js';
+import { S, reloadAll, isAdminUser } from './state.js';
 import { go, view } from './nav.js';
 import { allNodes } from './tree.js';
 import { said } from './ui.js';
 import { reloadGroups } from './devadmin.js';
+import { partBodies } from './device.js';
 
-const EVERY = 2000; // how often an open question is asked about
+const POLL = 2000; // how often an open question is asked about
 const CHOICES = 20; // names offered when a word fits several things
 const ALL_AT_MOST = 64; // things one word may stand for at once (cameras a grid shows)
-const SHOWS = new Set(['showCameras', 'showGroup', 'showView', 'showAlarms', 'openPage']);
+const SHOWS = new Set(['showCameras', 'showGroup', 'showView', 'showAlarms', 'openPage', 'cameraReport']);
+const NAME_AT_MOST = 256; // as the service takes a name (NAME_AT_MOST)
+const RIGHTS = { live: 'live', archive: 'archive', export: 'export', none: '' }; // templates of catalog.rs
+// Words that stand for all of a kind, in a list of names: every camera, every user in no administrator role.
+const EVERY = { cameras: 'all cameras', users: 'all non-administrators' };
 const lower = (s) => String(s || '').toLowerCase();
 const quoted = (list) => list.map((x) => `“${x}”`).join(', ');
 
@@ -42,12 +47,14 @@ async function known() {
     roles: (S.data.roles || []).map((r) => ({ id: r.id, name: r.name })),
     users: (S.data.users || []).map((u) => ({ id: u.sid, name: u.displayName, also: u.account })),
     basic: (S.data.users || []).filter((u) => u.kind !== 'Windows').map((u) => ({ id: u.sid, name: u.displayName, also: u.account })),
+    making: [], // roles the plan makes (`createRole`), filled in by the plan
   };
 }
 
 /** The things a word names: the one of that name, else those whose name holds it. */
-function fits(list, word) {
+function fits(list, word, kind) {
   const w = lower(word);
+  if (EVERY[kind] === w) return kind === 'users' ? list.filter((u) => !isAdminUser(u.id)) : list;
   const same = list.filter((x) => lower(x.name) === w || lower(x.also) === w);
   return same.length ? same : list.filter((x) => lower(x.name).includes(w));
 }
@@ -57,7 +64,7 @@ const NAMES = {
   cameras: ['cameras', 'camera'], camera: ['cameras', 'camera'], group: ['groups', 'camera group'], view: ['views', 'view'], page: ['pages', 'page'],
   users: ['users', 'user'], role: ['roles', 'role'],
 };
-const where = (action, key) => (['addToGroup', 'removeFromGroup'].includes(action) && key === 'group' ? ['cameraGroups', 'camera group']
+const where = (action, key) => (action === 'createRole' ? null : ['addToGroup', 'removeFromGroup'].includes(action) && key === 'group' ? ['cameraGroups', 'camera group']
   : ['enableUsers', 'disableUsers'].includes(action) && key === 'users' ? ['basic', 'basic user'] : NAMES[key]);
 
 function words(s, n) {
@@ -76,6 +83,10 @@ function words(s, n) {
     case 'removeFromRole': return ['Remove ', n('users'), ' from the role ', n('role')];
     case 'enableUsers': return ['Let ', n('users'), ' sign in'];
     case 'disableUsers': return ['Stop ', n('users'), ' from signing in'];
+    case 'cameraReport': return ['Download the camera report'];
+    case 'setFrameRate': return ['Set the frame rate of ', n('cameras'), ` to ${s.fps} frames a second`];
+    case 'renameCameras': return ['Rename ', n('cameras'), ` as “${s.pattern}”`];
+    case 'createRole': return ['Make the role ', h('b', null, s.role), RIGHTS[lower(s.rights)] ? ` with the rights “${lower(s.rights)}”` : ''];
     default: return [s.action];
   }
 }
@@ -90,19 +101,103 @@ function resolve(step, things) {
     const list = Array.isArray(step[key]) ? step[key] : [step[key]];
     const many = Array.isArray(step[key]);
     slots[key] = list.map((word) => {
-      const found = fits(things[at[0]], word);
-      const all = many && found.length > 1 && found.length <= ALL_AT_MOST;
-      return { word, what: at[1], found, all, pick: found.length === 1 ? found[0] : all && step.action === 'showCameras' ? { all: found } : null };
+      // a role an earlier step of the plan makes is known by its name until it has an id
+      const made = at[0] === 'roles' ? things.making.find((n) => lower(n) === lower(word)) : null;
+      if (made) return { word, what: at[1], found: [{ id: '', name: made, making: true }], all: false, pick: { id: '', name: made, making: true } };
+      const found = fits(things[at[0]], word, at[0]);
+      const every = many && EVERY[at[0]] === lower(word);
+      const all = many && found.length > 1 && (every || found.length <= ALL_AT_MOST);
+      return { word, what: at[1], found, all, pick: found.length === 1 ? found[0] : all && (every || step.action === 'showCameras') ? { all: found } : null };
     });
   }
   return { step, slots, done: false };
 }
 const ready = (r) => Object.values(r.slots).every((list) => list.every((x) => x.pick));
-const picked = (r, key) => { const seen = new Set(); return r.slots[key].flatMap((x) => x.pick.all || [x.pick]).filter((t) => !seen.has(t.id) && seen.add(t.id)); };
+const picked = (r, key) => { const seen = new Set(); return r.slots[key].flatMap((x) => (x.pick.all ? [...x.pick.all].sort(byNameOf) : [x.pick])).filter((t) => !seen.has(t.id) && seen.add(t.id)); };
 const one = (r, key) => r.slots[key][0].pick;
 
-/** Does one step through the page's routes. */
-async function run(r) {
+// ---------- the frame rate of a camera's streams, among the settings of its driver
+// [U] Each driver names it its own way; these are the names looked for (measured where a lab had them: AGENTS.md 6.8).
+const FPS_KEY = /^(fps|framerate|framespersecond|maxfps|maxframerate)$/;
+
+/** The frame-rate values of a camera's settings (`GET cameras/{id}`): [{ path, def, value }], path from the part's list. */
+function frameRates(cfg) {
+  const out = [];
+  const walk = (v, d, path) => {
+    if (Array.isArray(v)) { v.forEach((x, i) => walk(x, Array.isArray(d) ? d[i] || d[0] : d, [...path, i])); return; }
+    if (!v || typeof v !== 'object') return;
+    for (const [k, x] of Object.entries(v)) {
+      const dk = d?.[k];
+      if (x && typeof x === 'object') walk(x, dk, [...path, k]);
+      else if (FPS_KEY.test(lower(k).replace(/[^a-z]/g, '')) && dk?.canSet !== false) out.push({ path: [...path, k], def: dk || {}, value: x });
+    }
+  };
+  walk(cfg?.settings, cfg?.definitions?.settings, []);
+  return out;
+}
+
+/** The value to write for `fps`, in the form Milestone has it, or why it cannot be. */
+function frameRateValue(f, fps) {
+  const d = f.def;
+  if (Array.isArray(d.options) && d.options.length) {
+    const o = d.options.find((x) => Number(x.value) === fps);
+    return o ? { value: o.value } : { why: `takes ${d.options.map((x) => x.displayName || x.value).join(', ')}` };
+  }
+  const min = d.MinValue ?? d.minValue;
+  const max = d.MaxValue ?? d.maxValue;
+  if ((min != null && fps < Number(min)) || (max != null && fps > Number(max))) return { why: `takes ${min ?? 0} to ${max} frames a second` };
+  if (d.valueType === 'int' && !Number.isInteger(fps)) return { why: 'takes whole numbers only' };
+  return { value: typeof f.value === 'string' ? String(fps) : fps };
+}
+
+/** The new names of a bulk rename, in the order the cameras are listed: `{name}` the old name, `{n}` from 1. */
+function renamed(cams, pattern) {
+  return cams.map((c, i) => ({ c, to: String(pattern).replaceAll('{name}', c.name).replaceAll('{n}', String(i + 1)).trim() }));
+}
+
+/** Checks a step before anything of the plan runs, and reads what it needs: the plan runs whole or not at all
+ *  when one of its values cannot be taken. Throws the sentence that says why. */
+async function prepare(r, plan) {
+  const s = r.step;
+  switch (s.action) {
+    case 'setFrameRate': {
+      const fps = Number(String(s.fps).replace(',', '.'));
+      if (!Number.isFinite(fps) || fps <= 0 || fps > 1000) throw new Error(`“${s.fps}” is no frame rate.`);
+      r.bodies = [];
+      for (const c of picked(r, 'cameras')) {
+        const found = frameRates(await get(`cameras/${encodeURIComponent(c.id)}`));
+        if (!found.length) throw new Error(`Milestone names no frame rate among the settings of “${c.name}”.`);
+        const values = found.map((f) => ({ f, ...frameRateValue(f, fps) }));
+        const bad = values.find((x) => x.why);
+        if (bad) throw new Error(`The frame rate of “${c.name}” cannot be ${fps}: it ${bad.why}.`);
+        r.bodies.push({ c, body: partBodies(values.map(({ f, value }) => ({ part: 'settings', path: f.path, value }))).settings });
+      }
+      return;
+    }
+    case 'renameCameras': {
+      const cams = picked(r, 'cameras');
+      if (cams.length > 1 && !/\{(name|n)\}/.test(s.pattern)) throw new Error(`“${s.pattern}” would give ${cams.length} cameras one name: put {name} or {n} into it.`);
+      const names = renamed(cams, s.pattern);
+      const wrong = names.find((x) => !x.to || x.to.length > NAME_AT_MOST || /[\u0000-\u001f]/.test(x.to));
+      if (wrong) throw new Error(`“${wrong.c.name}” cannot be called “${wrong.to}”.`);
+      const seen = new Set();
+      const twice = names.find((x) => seen.has(lower(x.to)) || !seen.add(lower(x.to)));
+      if (twice) throw new Error(`Two cameras would be called “${twice.to}”.`);
+      r.names = names;
+      return;
+    }
+    case 'createRole': {
+      if (!(lower(s.rights) in RIGHTS)) throw new Error(`“${s.rights}” are no rights a new role is made with here: live, archive, export or none.`);
+      if ((S.data.roles || []).some((x) => lower(x.name) === lower(s.role))) throw new Error(`A role named “${s.role}” exists already.`);
+      if (plan.filter((x) => x.step.action === 'createRole' && lower(x.step.role) === lower(s.role)).length > 1) throw new Error(`The plan makes the role “${s.role}” twice.`);
+      return;
+    }
+    default:
+  }
+}
+
+/** Does one step through the page's routes. `made`: the ids of the roles earlier steps made, by name. */
+async function run(r, made = new Map()) {
   const s = r.step;
   const cams = () => picked(r, 'cameras');
   switch (s.action) {
@@ -122,14 +217,27 @@ async function run(r) {
       return added < cams().length ? (added ? `${cams().length - added} already in ${g.name}` : `Already in ${g.name}`) : '';
     }
     case 'removeFromGroup': for (const c of cams()) await del(`devicegroups/cameras/${one(r, 'group').id}/members/${c.id}`); return;
-    case 'addToRole': return post(`roles/${one(r, 'role').id}/members`, { sids: picked(r, 'users').map((u) => u.id) });
-    case 'removeFromRole': for (const u of picked(r, 'users')) await del(`roles/${one(r, 'role').id}/members/${u.id}`); return;
+    case 'addToRole': return post(`roles/${roleId(r, made)}/members`, { sids: picked(r, 'users').map((u) => u.id) });
+    case 'removeFromRole': for (const u of picked(r, 'users')) await del(`roles/${roleId(r, made)}/members/${u.id}`); return;
     case 'enableUsers': case 'disableUsers':
       for (const u of picked(r, 'users')) await put(`basicusers/${u.id}/enabled`, { enabled: s.action === 'enableUsers' });
       return;
+    case 'cameraReport': {
+      const left = await download('status/cameras/csv');
+      if (left) toast(left, { kind: 'warn' });
+      return;
+    }
+    case 'setFrameRate': for (const { c, body } of r.bodies) await put(`cameras/${encodeURIComponent(c.id)}/settings`, body); return;
+    case 'renameCameras': for (const { c, to } of r.names) if (to !== c.name) await put(`cameras/${encodeURIComponent(c.id)}`, { name: to }); return;
+    case 'createRole': {
+      const role = await post('roleeditor/roles', { name: s.role, description: '', templateId: RIGHTS[lower(s.rights)] || null });
+      made.set(lower(s.role), role.id);
+      return;
+    }
     default: throw new Error(`The assistant asked for “${s.action}”, which this page does not know.`);
   }
 }
+const roleId = (r, made) => { const x = one(r, 'role'); const id = x.making ? made.get(lower(x.name)) : x.id; if (!id) throw new Error(`The role “${x.name}” was not made.`); return id; };
 
 /** Opens the assistant; with `text` the question goes out at once. */
 export function askAssistant(text = '') {
@@ -145,6 +253,7 @@ export function askAssistant(text = '') {
   let timer = 0;
   let plan = null; // the steps with their names found
   let busy = false;
+  const made = new Map(); // roles this plan made, by name: "Run the rest" goes on with them
   const fail = (text) => { error.textContent = text; error.hidden = !text; };
 
   const stopAsking = () => {
@@ -171,7 +280,7 @@ export function askAssistant(text = '') {
     if (id !== mine) return; // cancelled, or asked anew meanwhile
     if (a.state === 'waiting') state.replaceChildren(said('clock', a.ahead ? `Waiting: ${plural(a.ahead, 'question')} before this one` : 'Waiting for the assistant'));
     else if (a.state === 'thinking') state.replaceChildren(said('clock', `The assistant is thinking (${a.seconds} s)`));
-    if (a.state === 'waiting' || a.state === 'thinking') { timer = setTimeout(poll, EVERY); return; }
+    if (a.state === 'waiting' || a.state === 'thinking') { timer = setTimeout(poll, POLL); return; }
     id = null;
     del(`assistant/${mine}`).catch(() => {}); // read: nothing to keep it for
     state.replaceChildren();
@@ -185,6 +294,7 @@ export function askAssistant(text = '') {
     if (!p.steps.length) { act.textContent = 'Ask'; return; }
     const things = await known();
     if (!d.isConnected) return;
+    things.making = p.steps.filter((s) => s.action === 'createRole').map((s) => s.role);
     plan = p.steps.map((s) => resolve(s, things));
     paint();
     // A plan that only shows something is done at once: nothing in it changes anything.
@@ -200,11 +310,13 @@ export function askAssistant(text = '') {
       const name = (key) => {
         const slot = r.slots[key];
         return h('span', { class: 'as-names' }, slot.map((x, i) => [i ? ', ' : '', x.pick && x.found.length === 1 ? h('b', null, x.pick.name)
-          : x.found.length ? h('ak-select', { 'aria-label': `Which ${x.what} is “${x.word}”`, value: x.pick?.all ? '*' : x.pick?.id || '', onchange: (e) => { x.pick = e.target.value === '*' ? { all: x.found } : x.found.find((f) => f.id === e.target.value) || null; } },
+          : x.found.length ? h('ak-select', { 'aria-label': `Which ${x.what} is “${x.word}”`, value: x.pick?.all ? '*' : x.pick?.id || '', onchange: (e) => { x.pick = e.target.value === '*' ? { all: x.found } : x.found.find((f) => f.id === e.target.value) || null; if (r.step.action === 'renameCameras') paint(); } },
             h('option', { value: '' }, `Which “${x.word}”?`), x.all ? h('option', { value: '*' }, `All ${x.found.length}`) : null, x.found.slice(0, CHOICES).map((f) => h('option', { value: f.id }, f.name)))
             : h('span', { class: 'as-missing' }, `“${x.word}” (no ${x.what} of this name)`)]));
       };
-      return h('li', { class: `as-step${r.done ? ' done' : ''}` }, h('span', null, words(r.step, name)), r.done ? said('done', r.note || 'Done', 'on') : null);
+      const preview = r.step.action === 'renameCameras' && ready(r) ? renamed(picked(r, 'cameras'), r.step.pattern) : [];
+      return h('li', { class: `as-step${r.done ? ' done' : ''}` }, h('span', null, words(r.step, name)), r.done ? said('done', r.note || 'Done', 'on') : null,
+        preview.length ? h('ul', { class: 'as-preview' }, preview.slice(0, 10).map((x) => h('li', null, `${x.c.name} → ${x.to}`)), preview.length > 10 ? h('li', null, `and ${preview.length - 10} more`) : null) : null);
     }));
   };
   const runAll = async () => {
@@ -220,8 +332,9 @@ export function askAssistant(text = '') {
     d.toggleAttribute('fixed', true);
     let changed = false;
     try {
+      for (const r of left) await prepare(r, plan);
       for (const r of left) {
-        const note = await run(r);
+        const note = await run(r, made);
         r.note = typeof note === 'string' ? note : ''; // other steps answer with the route's JSON
         r.done = true;
         changed ||= !SHOWS.has(r.step.action);

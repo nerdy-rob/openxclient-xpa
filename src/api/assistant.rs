@@ -49,13 +49,15 @@ const STILL_OPEN: &str = "Your last question is still being answered. Cancel it 
 const TOO_MANY: &str = "The assistant has too many questions to answer. Ask again in a few minutes.";
 const NO_PLAN: &str = "The assistant answered with nothing OpenXClient can do.";
 
-/// What a step names: one thing, or a list of things.
+/// What a step names: one thing, a list of things, or a value in words (a number, a pattern, a choice)
+/// that the page checks against what Milestone allows.
 #[derive(Clone, Copy, PartialEq)]
 enum Arg {
     One,
     Many,
+    Text,
 }
-use Arg::{Many, One};
+use Arg::{Many, One, Text};
 
 /// An action: its name, what it names, and what it does in words.
 type Action = (&'static str, &'static [(&'static str, Arg)], &'static str);
@@ -77,6 +79,10 @@ const ACTIONS: &[Action] = &[
     ("removeFromRole", &[("users", Many), ("role", One)], "take users out of a role"),
     ("enableUsers", &[("users", Many)], "let basic users sign in again"),
     ("disableUsers", &[("users", Many)], "stop basic users from signing in"),
+    ("cameraReport", &[], "download the camera report: every camera with its state, recording server, hardware, address and stream"),
+    ("setFrameRate", &[("cameras", Many), ("fps", Text)], "set the frame rate of the cameras' video streams, in frames a second"),
+    ("renameCameras", &[("cameras", Many), ("pattern", Text)], "rename several cameras by a pattern, in which {name} is the old name and {n} counts from 1"),
+    ("createRole", &[("role", One), ("rights", Text)], "make a new role with the rights live, archive, export or none"),
 ];
 
 enum Stage {
@@ -322,7 +328,7 @@ fn checked_step(step: &Value) -> Result<Value, String> {
     for (key, kind) in *args {
         let value = step.get(*key).ok_or_else(|| format!("{action} lacks {key}"))?;
         let value = match (kind, value) {
-            (One, Value::String(s)) => json!(a_name(s).ok_or_else(|| format!("{action}: {key} is no name"))?),
+            (One | Text, Value::String(s)) => json!(a_name(s).ok_or_else(|| format!("{action}: {key} is no name"))?),
             (Many, Value::Array(list)) if !list.is_empty() && list.len() <= NAMES_AT_MOST => {
                 json!(list.iter().map(|v| v.as_str().and_then(a_name).ok_or_else(|| format!("{action}: {key} holds no name"))).collect::<Result<Vec<_>, _>>()?)
             }
@@ -342,7 +348,7 @@ fn a_name(text: &str) -> Option<String> {
 /// What the helper is told before the question.
 fn instructions() -> String {
     let actions: Vec<String> = ACTIONS.iter().map(|(name, args, words)| {
-        let args: Vec<String> = args.iter().map(|(a, kind)| if *kind == Many { format!("{a}: [names]") } else { format!("{a}: name") }).collect();
+        let args: Vec<String> = args.iter().map(|(a, kind)| match kind { Many => format!("{a}: [names]"), One => format!("{a}: name"), Text => format!("{a}: value") }).collect();
         format!("- {name} {{{}}}: {words}", args.join(", "))
     }).collect();
     format!(
@@ -350,6 +356,7 @@ fn instructions() -> String {
          Answer with JSON only: {{\"say\": \"one short sentence\", \"steps\": [{{\"action\": \"…\", …}}]}}.\n\
          Use only these actions:\n{}\n\
          Name cameras, groups, views, pages, users and roles exactly as the request names them; never invent ids.\n\
+         \"All cameras\" names every camera and \"All non-administrators\" every user who is in no administrator role.\n\
          When the request asks for something these actions cannot do, answer with no steps and say in one sentence what cannot be done here.",
         actions.join("\n")
     )

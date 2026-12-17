@@ -120,6 +120,45 @@ pub(super) async fn log(State(app): State<App>, Extension(Who(who)): Extension<W
     Ok(file("log", &["Time", "Level", "Part", "Reference", "What"], in_pieces(lines, row), (!said.is_empty()).then(|| said.join(" "))))
 }
 
+/// `GET /api/status/cameras/csv`: the camera report, every camera the user may see as the system status
+/// knows it (asked anew first, unless that was done within seconds), by name. Open to every signed-in user,
+/// filtered by `Me::sees` as the status is.
+pub(super) async fn cameras(State(app): State<App>, Extension(Who(who)): Extension<Who>, Extension(me): Extension<Me>) -> Result<Response, ApiError> {
+    not_too_often(&who, "logs as CSV", A_MINUTE)?;
+    app.sysstatus.refresh().await;
+    let seen = me.sees(&app, false).await;
+    let rows = app.sysstatus.report(seen.as_deref());
+    app.store.audit(&who, "Camera report downloaded", &format!("{} cameras as CSV", thousands(rows.len() as u64)), true);
+    Ok(file("cameras", &CAMERA_HEAD, in_pieces(rows, camera_row), None))
+}
+
+const CAMERA_HEAD: [&str; 15] = ["Camera", "Enabled", "State", "Why", "Recording", "Recording server", "Hardware", "Model", "Address", "Resolution", "Frames a second", "Frames a second asked", "Codec", "Kbit/s", "Recordings (MB)"];
+
+fn camera_row((r, model): (crate::sysstatus::DeviceRow, String)) -> Vec<String> {
+    let number = |v: Option<f64>| v.map(|f| format!("{}", (f * 10.0).round() / 10.0)).unwrap_or_default();
+    let mut state = r.state.name().to_string();
+    if let Some(first) = state.get_mut(0..1) {
+        first.make_ascii_uppercase();
+    }
+    vec![
+        r.name,
+        if r.enabled { "Yes" } else { "No" }.into(),
+        state,
+        r.reason,
+        if r.recording { "Yes" } else { "No" }.into(),
+        r.recorder_name,
+        r.hardware_name,
+        model,
+        r.address,
+        match (r.width, r.height) { (Some(w), Some(h)) => format!("{w}x{h}"), _ => String::new() },
+        number(r.fps),
+        number(r.fps_requested),
+        r.codec.unwrap_or_default(),
+        r.bytes_per_second.map(|b| (b * 8 / 1000).to_string()).unwrap_or_default(),
+        r.used_bytes.map(|b| (b / 1_048_576).to_string()).unwrap_or_default(),
+    ]
+}
+
 /// `GET /api/milestone/logs/{kind}/csv`: the records of the range with the search and the filters, in the order of the page.
 pub(super) async fn milestone(State(app): State<App>, Extension(Who(who)): Extension<Who>, Extension(me): Extension<Me>, Path(kind): Path<String>, Query(q): Query<HashMap<String, String>>) -> Result<Response, ApiError> {
     use crate::mslogs::{Ask, Kind, Page, Row, TIME};
@@ -161,5 +200,18 @@ mod tests {
         // What cannot be read to its end is no file that looks whole.
         let broken = file("activity", &["Time"], [Ok(vec![vec!["1".to_string()]]), Err("gone".to_string())].into_iter(), None);
         assert!(!broken.headers().contains_key("x-left-out") && axum::body::to_bytes(broken.into_body(), usize::MAX).await.is_err());
+    }
+
+    #[test]
+    fn the_camera_report_has_a_cell_for_every_heading_and_says_what_is_not_known_with_nothing() {
+        use crate::sysstatus::{CamState, DeviceRow};
+        let r = DeviceRow { id: "1".into(), name: "=Gate".into(), recorder_id: String::new(), recorder_name: "Rec".into(), hardware_id: String::new(), hardware_name: "Axis".into(), address: "http://192.0.2.10".into(),
+            enabled: true, state: CamState::Online, reason: String::new(), recording: false, motion: false, overflow: false, db_repair: false, width: Some(1920), height: Some(1080), codec: Some("H.264".into()),
+            fps: Some(14.96), fps_requested: None, bytes_per_second: Some(500_000), used_bytes: Some(3 * 1_048_576), at: None };
+        let row = camera_row((r, "P3245".into()));
+        assert_eq!(row.len(), CAMERA_HEAD.len());
+        assert_eq!(row, ["=Gate", "Yes", "Online", "", "No", "Rec", "Axis", "P3245", "http://192.0.2.10", "1920x1080", "15", "", "H.264", "4000", "3"]);
+        // a name that a spreadsheet would take for a formula is written as text (`file` writes every cell)
+        assert!(support::csv(&[row]).starts_with("'=Gate,"));
     }
 }
