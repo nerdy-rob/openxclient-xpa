@@ -115,7 +115,12 @@ async function run(r) {
       for (const c of cams()) await put(`cameras/${encodeURIComponent(c.id)}`, { enabled: s.action === 'enableCameras' });
       return;
     case 'renameCamera': return put(`cameras/${encodeURIComponent(one(r, 'camera').id)}`, { name: s.to });
-    case 'addToGroup': return post(`devicegroups/cameras/${one(r, 'group').id}/members`, { ids: cams().map((c) => c.id) });
+    case 'addToGroup': {
+      const g = one(r, 'group');
+      const { added = 0 } = await post(`devicegroups/cameras/${g.id}/members`, { ids: cams().map((c) => c.id) }) || {};
+      // the service counts a camera already in the group as done; say so instead of a plain Done
+      return added < cams().length ? (added ? `${cams().length - added} already in ${g.name}` : `Already in ${g.name}`) : '';
+    }
     case 'removeFromGroup': for (const c of cams()) await del(`devicegroups/cameras/${one(r, 'group').id}/members/${c.id}`); return;
     case 'addToRole': return post(`roles/${one(r, 'role').id}/members`, { sids: picked(r, 'users').map((u) => u.id) });
     case 'removeFromRole': for (const u of picked(r, 'users')) await del(`roles/${one(r, 'role').id}/members/${u.id}`); return;
@@ -199,7 +204,7 @@ export function askAssistant(text = '') {
             h('option', { value: '' }, `Which “${x.word}”?`), x.all ? h('option', { value: '*' }, `All ${x.found.length}`) : null, x.found.slice(0, CHOICES).map((f) => h('option', { value: f.id }, f.name)))
             : h('span', { class: 'as-missing' }, `“${x.word}” (no ${x.what} of this name)`)]));
       };
-      return h('li', { class: `as-step${r.done ? ' done' : ''}` }, h('span', null, words(r.step, name)), r.done ? said('done', 'Done', 'on') : null);
+      return h('li', { class: `as-step${r.done ? ' done' : ''}` }, h('span', null, words(r.step, name)), r.done ? said('done', r.note || 'Done', 'on') : null);
     }));
   };
   const runAll = async () => {
@@ -216,7 +221,7 @@ export function askAssistant(text = '') {
     let changed = false;
     try {
       for (const r of left) {
-        await run(r);
+        r.note = await run(r) || '';
         r.done = true;
         changed ||= !SHOWS.has(r.step.action);
         paint();

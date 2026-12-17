@@ -1349,7 +1349,7 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   "Which “x”?" (where the step takes a list it offers "All N" too, up to 64; showing cameras takes all of them without
   asking), none is said in red, and Run refuses until every name is chosen. A plan that only shows things
   runs at once; any other runs on Run, step by step through the routes the page uses anyway, each with its own
-  Activity entry; after a failure "Run the rest" goes on from the step that failed. The plan itself writes no entry.
+  Activity entry (a camera already in the group is "Already in <group>" on its step, not a plain Done); after a failure "Run the rest" goes on from the step that failed. The plan itself writes no entry.
 - Lines: "assistant asked id chars waiting", "assistant answered id steps ms", "assistant did not answer id ms said",
   "assistant cancelled id"; the question's words are never written. Reading a job is polled (DEBUG).
 
@@ -2998,7 +2998,8 @@ is kept in line with the code (last checked row by row 2026-12-16); keep it ther
 
 **Not exercised (built, but never run against a real system; for whoever looks into a report about one of them)**
 
-- The assistant: its plans that change something were never run against a real system; asking a real helper (llama.cpp,
+- The assistant: of its plans that change something, switching cameras off and on, renaming them and adding to a camera group
+  were run against a real system (2026-12-17); the other changing actions were not; asking a real helper (llama.cpp,
   a fine-tuned Qwen3-1.7B) and showing cameras and views were tried against a real system (2026-12-17).
 - Sign-in with an account of a real Active Directory domain, through Kerberos, or with the role held through a Windows
   group only (6.1).
