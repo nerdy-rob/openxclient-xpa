@@ -1345,7 +1345,7 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   out of a role; basic users allowed to sign in or not), at most 20 steps; it names things by words, never by id.
   Anything else is "The assistant answered with nothing OpenXClient can do." and a WARN line with why.
 - The page finds each name among what it shows the user (the trees, `viewing/cameras`, `viewing/views`,
-  `viewing/xprotect`, `S.data`): the one of that name, else those whose name holds it; several are a select
+  `viewing/xprotect`, `S.data`): the one of that name, else those whose name holds it (showing a group knows "All cameras" of the Viewing tree too); several are a select
   "Which “x”?" (where the step takes a list it offers "All N" too, up to 64; showing cameras takes all of them without
   asking), none is said in red, and Run refuses until every name is chosen. A plan that only shows things
   runs at once; any other runs on Run, step by step through the routes the page uses anyway, each with its own

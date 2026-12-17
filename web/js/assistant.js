@@ -26,7 +26,7 @@ async function known() {
   try { const walk = (list) => { for (const n of list) { nodes.push(n); if (n.kids?.length) walk(n.kids); } }; walk(allNodes()); } catch { /* no tree yet */ }
   const [cams, views, xviews] = await Promise.all(['viewing/cameras', 'viewing/views', 'viewing/xprotect'].map((p) => get(p).catch(() => null)));
   const once = (list) => { const seen = new Map(); for (const x of list) if (x.id && !seen.has(lower(x.id))) seen.set(lower(x.id), x); return [...seen.values()]; };
-  const groups = [];
+  const groups = [{ id: 'all', name: 'All cameras' }]; // the Viewing tree's All cameras, shown like a group
   const walkGroups = (list) => { for (const g of list || []) { groups.push({ id: g.id, name: g.name }); walkGroups(g.groups); } };
   walkGroups(cams?.groups);
   const xv = [];
