@@ -2998,7 +2998,8 @@ is kept in line with the code (last checked row by row 2026-12-16); keep it ther
 
 **Not exercised (built, but never run against a real system; for whoever looks into a report about one of them)**
 
-- The assistant: never against a real helper or Milestone; its dialog was seen only against a stand-in of the service.
+- The assistant: its plans that change something were never run against a real system; asking a real helper (llama.cpp,
+  a fine-tuned Qwen3-1.7B) and showing cameras and views were tried against a real system (2026-12-17).
 - Sign-in with an account of a real Active Directory domain, through Kerberos, or with the role held through a Windows
   group only (6.1).
 - The last part of an external sign-in, from the provider back to a session (6.1; tested with stand-ins).
