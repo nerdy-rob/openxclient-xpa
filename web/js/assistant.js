@@ -37,7 +37,8 @@ async function known() {
     groups,
     views: [...(views?.views || []).map((v) => ({ id: v.id, name: v.name })), ...xv],
     pages: once(nodes.filter((n) => n.key && n.title).map((n) => ({ id: n.key, name: n.title }))),
-    cameraGroups: once(nodes.filter((n) => n.kind === 'devgroup' && n.devKind === 'cameras' && n.devGroup).map((n) => ({ id: n.devGroup.id, name: n.title }))),
+    // the Configuration tree reads device groups only when opened; the Viewing tree's groups are Milestone's camera groups too
+    cameraGroups: once([...nodes.filter((n) => n.kind === 'devgroup' && n.devKind === 'cameras' && n.devGroup).map((n) => ({ id: n.devGroup.id, name: n.title })), ...groups.slice(1)]),
     roles: (S.data.roles || []).map((r) => ({ id: r.id, name: r.name })),
     users: (S.data.users || []).map((u) => ({ id: u.sid, name: u.displayName, also: u.account })),
     basic: (S.data.users || []).filter((u) => u.kind !== 'Windows').map((u) => ({ id: u.sid, name: u.displayName, also: u.account })),
