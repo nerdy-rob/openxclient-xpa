@@ -15,6 +15,7 @@ import { reloadGroups } from './devadmin.js';
 
 const EVERY = 2000; // how often an open question is asked about
 const CHOICES = 20; // names offered when a word fits several things
+const ALL_AT_MOST = 64; // things one word may stand for at once (cameras a grid shows)
 const SHOWS = new Set(['showCameras', 'showGroup', 'showView', 'showAlarms', 'openPage']);
 const lower = (s) => String(s || '').toLowerCase();
 const quoted = (list) => list.map((x) => `“${x}”`).join(', ');
@@ -78,19 +79,25 @@ function words(s, n) {
   }
 }
 
-/** A step with every name found: `slots[key]` is a list of { word, found: [...], pick }. */
+/** A step with every name found: `slots[key]` is a list of { word, found: [...], all, pick }. Where the step takes a
+ *  list, a word may stand for all it fits (`pick.all`); showing cameras takes them all at once, a change only when chosen. */
 function resolve(step, things) {
   const slots = {};
   for (const key of Object.keys(step)) {
     const at = where(step.action, key);
     if (!at) continue;
     const list = Array.isArray(step[key]) ? step[key] : [step[key]];
-    slots[key] = list.map((word) => { const found = fits(things[at[0]], word); return { word, what: at[1], found, pick: found.length === 1 ? found[0] : null }; });
+    const many = Array.isArray(step[key]);
+    slots[key] = list.map((word) => {
+      const found = fits(things[at[0]], word);
+      const all = many && found.length > 1 && found.length <= ALL_AT_MOST;
+      return { word, what: at[1], found, all, pick: found.length === 1 ? found[0] : all && step.action === 'showCameras' ? { all: found } : null };
+    });
   }
   return { step, slots, done: false };
 }
 const ready = (r) => Object.values(r.slots).every((list) => list.every((x) => x.pick));
-const picked = (r, key) => r.slots[key].map((x) => x.pick);
+const picked = (r, key) => { const seen = new Set(); return r.slots[key].flatMap((x) => x.pick.all || [x.pick]).filter((t) => !seen.has(t.id) && seen.add(t.id)); };
 const one = (r, key) => r.slots[key][0].pick;
 
 /** Does one step through the page's routes. */
@@ -187,8 +194,8 @@ export function askAssistant(text = '') {
       const name = (key) => {
         const slot = r.slots[key];
         return h('span', { class: 'as-names' }, slot.map((x, i) => [i ? ', ' : '', x.pick && x.found.length === 1 ? h('b', null, x.pick.name)
-          : x.found.length ? h('ak-select', { 'aria-label': `Which ${x.what} is “${x.word}”`, value: x.pick?.id || '', onchange: (e) => { x.pick = x.found.find((f) => f.id === e.target.value) || null; } },
-            h('option', { value: '' }, `Which “${x.word}”?`), x.found.slice(0, CHOICES).map((f) => h('option', { value: f.id }, f.name)))
+          : x.found.length ? h('ak-select', { 'aria-label': `Which ${x.what} is “${x.word}”`, value: x.pick?.all ? '*' : x.pick?.id || '', onchange: (e) => { x.pick = e.target.value === '*' ? { all: x.found } : x.found.find((f) => f.id === e.target.value) || null; } },
+            h('option', { value: '' }, `Which “${x.word}”?`), x.all ? h('option', { value: '*' }, `All ${x.found.length}`) : null, x.found.slice(0, CHOICES).map((f) => h('option', { value: f.id }, f.name)))
             : h('span', { class: 'as-missing' }, `“${x.word}” (no ${x.what} of this name)`)]));
       };
       return h('li', { class: `as-step${r.done ? ' done' : ''}` }, h('span', null, words(r.step, name)), r.done ? said('done', 'Done', 'on') : null);

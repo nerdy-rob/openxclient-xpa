@@ -37,8 +37,9 @@ What it cannot do, it says in one sentence. A plan that only shows something run
 ## Names
 
 The plan names things by your words. OpenXClient looks for them among what it shows you: the one of that name, or
-else those whose name holds the word. When a word fits several, choose the one you mean; a word that fits nothing
-is shown in red, and the plan does not run until every name is one thing. Ask again with the right name.
+else those whose name holds the word. When a word fits several, choose the one you mean, or "All" where the step
+takes several things ("show the city cameras" shows all of them at once); a word that fits nothing is shown in red,
+and the plan does not run until every name is chosen. Ask again with the right name.
 
 ## Limits
 
