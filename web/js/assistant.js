@@ -221,7 +221,8 @@ export function askAssistant(text = '') {
     let changed = false;
     try {
       for (const r of left) {
-        r.note = await run(r) || '';
+        const note = await run(r);
+        r.note = typeof note === 'string' ? note : ''; // other steps answer with the route's JSON
         r.done = true;
         changed ||= !SHOWS.has(r.step.action);
         paint();
