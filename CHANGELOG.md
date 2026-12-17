@@ -7,8 +7,13 @@ short line in plain words (what the user gets, not how).
 
 ## [Unreleased]
 
+## [0.2.0-assistant.1] - 2026-12-17
+
+A pre-release of the fork with the assistant. The zip OpenXClient-Assistant-…-win-x64.zip holds the installer, the assistant's model and Install.cmd, which sets up both on one computer.
+
 ### Added
 
+- Install.cmd (tools\install-assistant.ps1) installs OpenXClient, the assistant's model and llama.cpp's server on one computer and starts the helper with Windows.
 - The smart bar has the command Assistant, which opens XProtect Assistant in a new tab when OpenXClient is opened on the computer where both run.
 - The assistant: ask in your own words from the smart bar, check the plan of steps it answers with, and run it. Its helper (a llama.cpp server) runs on the computer of the service, and an administrator enters its address under Connection.
 

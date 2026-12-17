@@ -7,7 +7,8 @@ name: release
 #   2. docs       the offline copy of the docs (site/, npm run build:offline), checked
 #   3. installer  the release program with the offline docs inside (web/docs/), the MSI with WiX 5:
 #                 OpenXClient-<version>-win-x64.msi
-#   4. release    the GitHub release of the tag with the MSI and SHA256SUMS.txt, its text from CHANGELOG.md.
+#   4. assistant  the zip of the assistant: MSI, model, install-assistant.ps1, Install.cmd (tags only)
+#   5. release    the GitHub release of the tag with the MSI, the zip and SHA256SUMS.txt, its text from CHANGELOG.md.
 #                 A tag with a pre-release part (v1.2.0-rc.1) is a pre-release and never the latest.
 # The installer is not signed; the checksums are published instead. The job release needs all others, so a
 # release exists only when everything passed. Only that job may write to the repository.
@@ -290,10 +291,57 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
+  # The zip of the assistant (this fork): the MSI, the model of the training repository's release model-round5 (its
+  # SHA-256 as in tools/install-assistant.ps1), install-assistant.ps1 and Install.cmd. The training repository may be
+  # private: then the secret MODEL_TOKEN (read-only, contents of that repository) fetches it. Stored, not compressed:
+  # the model does not compress.
+  assistant:
+    name: assistant zip
+    if: github.event_name == 'push'
+    needs: installer
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          sparse-checkout: tools/install-assistant.*
+          sparse-checkout-cone-mode: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: installer-win-x64
+          path: bundle
+      - name: The model
+        env:
+          GH_TOKEN: ${{ secrets.MODEL_TOKEN || github.token }}
+          MODEL_REPO: ${{ github.repository_owner }}/openxclient-assistant-training
+        run: |
+          set -euo pipefail
+          gh release download model-round5 --repo "$MODEL_REPO" --pattern openxclient-assistant-Q4_K_M.gguf --dir bundle
+          echo '0b573358b06ed9ad96ed945fef08cc3fdda5dea58860e79b99c4c5ad517fa376  bundle/openxclient-assistant-Q4_K_M.gguf' | sha256sum -c -
+      - name: The zip
+        run: |
+          set -euo pipefail
+          version="${GITHUB_REF_NAME#v}"
+          cp tools/install-assistant.ps1 bundle/
+          cp tools/install-assistant.cmd bundle/Install.cmd
+          mkdir out
+          (cd bundle && zip -0 -X -r "../out/OpenXClient-Assistant-$version-win-x64.zip" .)
+          unzip -l out/*.zip
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: assistant-zip
+          path: out/*.zip
+          if-no-files-found: error
+          retention-days: 7
+          compression-level: 0
+
   release:
     name: GitHub release
     if: github.event_name == 'push'
-    needs: [tests, docs, installer]
+    needs: [tests, docs, installer, assistant]
     runs-on: ubuntu-latest
     timeout-minutes: 15
     permissions:
@@ -307,6 +355,10 @@ jobs:
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: installer-win-x64
+          path: installers
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: assistant-zip
           path: installers
 
       # The release text is the section "## [X.Y.Z]" of CHANGELOG.md (up to the next "## [" heading).

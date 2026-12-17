@@ -6,7 +6,7 @@
 
 .DESCRIPTION
   The steps, each skipped when there is nothing to do:
-    1. OpenXClient    -Msi given: the MSI is installed (or upgraded) and the service awaited.
+    1. OpenXClient    -Msi (else the one OpenXClient-*-win-x64.msi beside this script) is installed (or upgraded) and the service awaited.
     2. Model          -Model (a .gguf; else openxclient-assistant-Q4_K_M.gguf beside this script) is checked against -ModelSha256 and copied into -Folder.
     3. llama.cpp      the Windows build of the llama.cpp release -LlamaTag (b13409, the one the
                       model was tried with) is downloaded from GitHub (CUDA when an NVIDIA card is
@@ -25,6 +25,9 @@
 
   The helper must run on the computer of the OpenXClient service: the service accepts a loopback
   address only. Run this script elevated, with Windows PowerShell 5.1 or PowerShell 7.
+
+.EXAMPLE
+  Install.cmd in the unpacked zip of a release: the MSI, the model and this script lie beside it, nothing to give.
 
 .EXAMPLE
   powershell -ExecutionPolicy Bypass -File tools\install-assistant.ps1 -Msi .\OpenXClient-0.2.0-win-x64.msi -Model .\openxclient-assistant-Q4_K_M.gguf
@@ -74,7 +77,11 @@ if ($Remove) {
     return
 }
 
-# 1. OpenXClient
+# 1. OpenXClient (the one OpenXClient MSI beside this script when -Msi is not given, as in the release's zip)
+if (-not $Msi) {
+    $found = @(Get-ChildItem -Path $PSScriptRoot -Filter 'OpenXClient-*-win-x64.msi' -File -ErrorAction SilentlyContinue)
+    if ($found.Count -eq 1) { $Msi = $found[0].FullName }
+}
 if ($Msi) {
     $msiPath = (Resolve-Path $Msi).Path
     Say "Installing $msiPath"
