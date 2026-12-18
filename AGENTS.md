@@ -301,7 +301,7 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `api\archives.rs` | Archives of a recording storage (6.10): list with fill level and schedule (`of_storage`, `view`), new (`add`: POST, then the schedule with a PATCH), change (`update`), delete (`remove`, the last one only); the chain by retention time (`fits`, `neighbours`), the two forms of a schedule (`Schedule`), the read-back (`write`), the questions (`shrinks` of `servers.rs`, `fewer_pictures`, `costs_to_delete`) and the one before a storage with archives is removed (`go_along`). |
 | `api\servers.rs` | Recording server settings and parts, storages, failover servers and groups, mobile server. |
 | `api\assistant.rs` | The assistant (4.5): a question to the helper an administrator set (`SETTING`, `helper_address`: this computer only), asked as a job (`Asks`: one at a time, `OPEN_AT_MOST`, `ANSWER_WITHIN`, `KEPT_FOR`; routes `ask`, `answer`, `cancel`), the answer checked against `ACTIONS` (`checked`); what the helper is told (`instructions`, `schema`); routes `settings/assistant`. |
-| `api\health.rs` | The health reports of `report::CSV_REPORTS` (`csv_report`): storage, recording servers, disabled devices, device counts, open alarms, the retention check (`retention`, `retention_state`), beside the camera report; read with the service account, from the system status asked anew and a list request for what it does not hold (`other_devices`, `open_alarms`); nothing is written to Milestone. |
+| `api\health.rs` | The health reports of `report::CSV_REPORTS` (`csv_report`): storage, recording servers, disabled devices, device counts, open alarms, the retention check (`retention`, `retention_state`), the security check of every hardware (`devices`: the list and its `hardwareDriverSettings` for the firmware; `findings`), beside the camera report; read with the service account, from the system status asked anew and a list request for what it does not hold (`other_devices`, `open_alarms`); nothing is written to Milestone. |
 | `api\reasons.rs` | A reason before playback and export (section 5.7): `asked`, `given`, `because`, the refusals `ARCHIVE_FIRST` / `EXPORT_FIRST`. |
 | `api\support.rs` | Server report (section 2.8): own ZIP writer (deflate and CRC from `flate2`; `stored_layout`, the headers of a stored ZIP with ZIP64 around files sent as they lie on disk, is also used by exports), `Cleaner`, `gather` / `pack`, routes `settings/report`. |
 | `datafolder.rs` | The data folder as the installer leaves it (`--prepare-data`): `prepare` (trusted, or set aside and made anew), `make`, `set_aside` (section 2.4). |
@@ -2056,6 +2056,9 @@ Administrators; the camera list is filtered to what the caller may read.
   and named "<driver> (<address>)"; the wizard enables and names them.
 - [M] Drivers: `recordingServers/<id>/hardwareDrivers`.
 - [M] Settings: `hardware/<id>/hardwareDriverSettings?definitions`; password keys appear among them.
+- The security check (`api\health.rs`, a CSV report) names hardware reached over `http://` (by the scheme of `address`;
+  [U] whether a driver can use HTTPS while its address says `http`), a `passwordLastModified` older than 365 days or
+  missing, and a `firmwareVersion` (`hardwareDriverSettings`) Milestone does not say. Reads only.
 - [M] Changing the address to another device changes the MAC and the cameras become "unlicensed";
   changing the user name breaks the connection within 10 to 20 s.
 - `ChangePasswordHardware {password, updatePasswordOnDevice}`: [U] "also set on the device" untested.

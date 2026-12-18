@@ -24,6 +24,7 @@ pub async fn csv_report(app: &AppState, word: &str) -> Result<Vec<u8>, String> {
         "counts" => count_rows(&app.sysstatus.recorders(), &app.sysstatus.report(None), &app.sysstatus.hardware_all(), &other_devices(app).await?),
         "alarms" => alarm_rows(&open_alarms(app).await?),
         "retention" => retention_rows(&retention(app).await?, Utc::now().timestamp_millis()),
+        "security" => security_rows(&devices(app).await?, Utc::now().timestamp_millis()),
         _ => return Err("This kind of report is not known.".into()),
     };
     Ok(file(rows))
@@ -217,6 +218,93 @@ pub(super) fn alarm_rows(alarms: &[Value]) -> Rows {
     rows
 }
 
+// ---------- hardware: security check, models
+
+/// One hardware for the security check and the models: as the list has it, with its firmware.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Device {
+    pub name: String,
+    pub recorder: String,
+    pub address: String,
+    pub model: String,
+    pub enabled: bool,
+    /// When its password was last changed, in ms.
+    pub password_ms: Option<i64>,
+    pub firmware: String,
+    pub cameras: usize,
+}
+
+/// A password older than this is named.
+const PASSWORD_DAYS: i64 = 365;
+
+/// Every hardware with its firmware (`hardwareDriverSettings`, one small request each, four at a
+/// time, without anything named like a secret).
+async fn devices(app: &AppState) -> Result<Vec<Device>, String> {
+    let client = app.conn.need().map_err(|e| e.message)?;
+    let listed = client.hardware_all().await.map_err(|e| e.message)?;
+    let recorders = app.conn.recorders().await.map_err(|e| e.message)?;
+    let cameras = app.sysstatus.report(None);
+    let mut all = vec![];
+    for some in listed.chunks(AT_ONCE) {
+        let settings = join_all(some.iter().map(|h| client.part("hardware", h["id"].as_str().unwrap_or(""), "hardwareDriverSettings"))).await;
+        for (h, settings) in some.iter().zip(settings) {
+            let id = h["id"].as_str().unwrap_or("");
+            let on = h["relations"]["parent"]["id"].as_str().unwrap_or("");
+            all.push(Device {
+                name: h["name"].as_str().unwrap_or(id).to_string(),
+                recorder: recorders.iter().find(|r| r.id.eq_ignore_ascii_case(on)).map(|r| r.name.clone()).unwrap_or_default(),
+                address: h["address"].as_str().unwrap_or("").to_string(),
+                model: h["model"].as_str().unwrap_or("").to_string(),
+                enabled: h["enabled"].as_bool().unwrap_or(true),
+                password_ms: h["passwordLastModified"].as_str().and_then(|t| DateTime::parse_from_rfc3339(t).ok()).map(|t| t.timestamp_millis()),
+                firmware: settings.as_ref().and_then(|s| s["hardwareDriverSettings"]["firmwareVersion"].as_str()).unwrap_or("").trim().to_string(),
+                cameras: cameras.iter().filter(|(c, _)| c.hardware_id.eq_ignore_ascii_case(id)).count(),
+            });
+        }
+    }
+    all.sort_by(|a, b| crate::report::natural(&a.name, &b.name));
+    Ok(all)
+}
+
+/// What the security check says of one hardware: plain HTTP, an old password, no password date.
+pub(super) fn findings(d: &Device, now_ms: i64) -> Vec<String> {
+    let mut said = vec![];
+    if d.address.to_ascii_lowercase().starts_with("http://") {
+        said.push("Reached over HTTP, not HTTPS".to_string());
+    }
+    match d.password_ms {
+        Some(at) if now_ms - at > PASSWORD_DAYS * DAY_MS => said.push(format!("Password not changed for {} days", (now_ms - at) / DAY_MS)),
+        None => said.push("Milestone does not say when the password was changed".to_string()),
+        _ => {}
+    }
+    if d.firmware.is_empty() {
+        said.push("Milestone does not say its firmware".to_string());
+    }
+    said
+}
+
+/// Every hardware with what the security check finds, those with findings first.
+pub(super) fn security_rows(devices: &[Device], now_ms: i64) -> Rows {
+    let mut rows = vec![head(&["Hardware", "Recording server", "Address", "HTTPS", "Model", "Firmware", "Password changed", "Password age (days)", "Enabled", "Findings"])];
+    let mut found: Vec<(&Device, Vec<String>)> = devices.iter().map(|d| (d, findings(d, now_ms))).collect();
+    found.sort_by_key(|(_, f)| f.is_empty());
+    for (d, f) in found {
+        rows.push(vec![
+            d.name.clone(),
+            d.recorder.clone(),
+            d.address.clone(),
+            yes(d.address.to_ascii_lowercase().starts_with("https://")),
+            d.model.clone(),
+            d.firmware.clone(),
+            d.password_ms.map(crate::models::moment).unwrap_or_default(),
+            d.password_ms.map(|t| ((now_ms - t) / DAY_MS).to_string()).unwrap_or_default(),
+            yes(d.enabled),
+            f.join("; "),
+        ]);
+    }
+    rows
+}
+
 // ---------- retention
 
 /// The earliest moment the oldest recording is looked for from: 2000-01-01.
@@ -354,6 +442,20 @@ mod tests {
         assert_eq!(retention_state(&Kept { recording_off: true, ..kept(Ok(None), None) }, now).0, "Recording switched off");
         let rows = retention_rows(&[kept(Err("The recording server did not answer in time.".into()), None)], now);
         assert_eq!(rows[1][3..], ["30", "", "", "", "Not asked", "The recording server did not answer in time."]);
+    }
+
+    #[test]
+    fn the_security_check_names_plain_http_an_old_password_and_an_unknown_firmware_first() {
+        let now = 1000 * DAY_MS;
+        let fine = Device { name: "A".into(), recorder: "Rec".into(), address: "https://192.0.2.10/".into(), model: "P3245".into(), enabled: true, password_ms: Some(now - 10 * DAY_MS), firmware: "11.2".into(), cameras: 1 };
+        let old = Device { name: "B".into(), address: "http://192.0.2.11/".into(), password_ms: Some(now - 400 * DAY_MS), firmware: String::new(), ..fine.clone() };
+        assert!(findings(&fine, now).is_empty());
+        assert_eq!(findings(&old, now), ["Reached over HTTP, not HTTPS", "Password not changed for 400 days", "Milestone does not say its firmware"]);
+        let rows = security_rows(&[fine, old], now);
+        assert_eq!(rows[1][0], "B");
+        assert_eq!(rows[1][3], "No");
+        assert_eq!(rows[2][..4], ["A", "Rec", "https://192.0.2.10/", "Yes"]);
+        assert_eq!(rows[2][9], "");
     }
 
     #[test]
