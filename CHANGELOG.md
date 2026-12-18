@@ -9,6 +9,7 @@ short line in plain words (what the user gets, not how).
 
 ### Added
 
+- Camera clocks: cameras whose pictures carry a time more than 5 seconds off, as a report.
 - The naming check: camera names against a pattern such as CAM-###-*, and names two cameras share, as a report.
 - A report of the hardware by maker, model and firmware version.
 - The security check: hardware reached over HTTP, with an old password or an unknown firmware, as a report.

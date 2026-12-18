@@ -301,7 +301,7 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `api\archives.rs` | Archives of a recording storage (6.10): list with fill level and schedule (`of_storage`, `view`), new (`add`: POST, then the schedule with a PATCH), change (`update`), delete (`remove`, the last one only); the chain by retention time (`fits`, `neighbours`), the two forms of a schedule (`Schedule`), the read-back (`write`), the questions (`shrinks` of `servers.rs`, `fewer_pictures`, `costs_to_delete`) and the one before a storage with archives is removed (`go_along`). |
 | `api\servers.rs` | Recording server settings and parts, storages, failover servers and groups, mobile server. |
 | `api\assistant.rs` | The assistant (4.5): a question to the helper an administrator set (`SETTING`, `helper_address`: this computer only), asked as a job (`Asks`: one at a time, `OPEN_AT_MOST`, `ANSWER_WITHIN`, `KEPT_FOR`; routes `ask`, `answer`, `cancel`), the answer checked against `ACTIONS` (`checked`); what the helper is told (`instructions`, `schema`); routes `settings/assistant`. |
-| `api\health.rs` | The health reports of `report::CSV_REPORTS` (`csv_report`): storage, recording servers, disabled devices, device counts, open alarms, the retention check (`retention`, `retention_state`), the security check of every hardware (`devices`: the list and its `hardwareDriverSettings` for the firmware; `findings`), the hardware by maker, model and firmware (`model_rows`; the maker is the first word of the model, `maker`, a guess), every camera against the naming pattern of the settings (`naming_rows`, `report::fits`; names twice too), beside the camera report; read with the service account, from the system status asked anew and a list request for what it does not hold (`other_devices`, `open_alarms`); nothing is written to Milestone. |
+| `api\health.rs` | The health reports of `report::CSV_REPORTS` (`csv_report`): storage, recording servers, disabled devices, device counts, open alarms, the retention check (`retention`, `retention_state`), the security check of every hardware (`devices`: the list and its `hardwareDriverSettings` for the firmware; `findings`), the hardware by maker, model and firmware (`model_rows`; the maker is the first word of the model, `maker`, a guess), every camera against the naming pattern of the settings (`naming_rows`, `report::fits`; names twice too), the camera clocks (`clock_rows`, from `Live::clocks`), beside the camera report; read with the service account, from the system status asked anew and a list request for what it does not hold (`other_devices`, `open_alarms`); nothing is written to Milestone. |
 | `api\reasons.rs` | A reason before playback and export (section 5.7): `asked`, `given`, `because`, the refusals `ARCHIVE_FIRST` / `EXPORT_FIRST`. |
 | `api\support.rs` | Server report (section 2.8): own ZIP writer (deflate and CRC from `flate2`; `stored_layout`, the headers of a stored ZIP with ZIP64 around files sent as they lie on disk, is also used by exports), `Cleaner`, `gather` / `pack`, routes `settings/report`. |
 | `datafolder.rs` | The data folder as the installer leaves it (`--prepare-data`): `prepare` (trusted, or set aside and made anew), `make`, `set_aside` (section 2.4). |
@@ -323,7 +323,7 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `ptz.rs` | PTZ socket per viewer and camera: `Steering` state machine, dead-man stop, rate limit, refusal hold. |
 | `export.rs` | Export of recordings: own muxers for Matroska (`Mkv`) and fragmented MP4 (`Mp4`), still images, jobs of up to 16 cameras (`Order`, `Format`), files in `exports\`, download as a stored ZIP (`package`, `Reading`), tidy-up (`Exports::forget`). |
 | `h26x.rs` | H.264 / H.265 bitstream helpers (parameter sets, codec strings, key frames). |
-| `live.rs` | Live relay: one upstream per camera, mode and size, many viewers over WebSocket; `Recheck` of the viewer's right; `places` (a lock per camera); `Browser`, the sending end of the live, archive and PTZ sockets. |
+| `live.rs` | Live relay: one upstream per camera, mode and size, many viewers over WebSocket; `Recheck` of the viewer's right; `places` (a lock per camera); `Browser`, the sending end of the live, archive and PTZ sockets; `clock_seen` / `clocks` (how far the time of a camera's key pictures lay from the clock of the service, for the camera clock check). |
 | `mslogs.rs` | Milestone audit and system logs through the API Gateway (LogsQL). |
 | `mslog_names.rs` | Translation of localised Milestone log field names back to English. |
 | `log.rs` | Own log (`openxclient.log`): line format, request id carried through tasks (`with`, `spawn`, `rid`; `with_now` where nothing can be awaited, a `Drop`), levels at run time, rotation and retention (`Limits`), `scrub`, `trouble` / `recovered`, panics, tail for the Log page (section 2.7). |
@@ -773,6 +773,7 @@ configuration change Milestone announces, a new connection), and a copy read at 
 | Overall security of roles; values of a device group | login; user, role, group | 30 min; 5 min | own writes of that role only |
 | Device licence use | server | 60 s | changes |
 | Camera places, pictures (`live.rs`) | camera | 5 min, 10 min | an unreachable recorder (places) |
+| Camera clocks (`live.rs` `clocks`) | camera | the last key picture, at most 20,000 cameras | the stop of the service |
 | Reach of failover and mobile servers | address | 60 s, dropped after 10 min | time |
 | Factory logins of a scan; server report waiting | task; id | 30 min; 10 min | time, its use |
 | External sign-ins on their way | state | 10 min, 20 an address, 500 in all; good once | its use, time, another server |
@@ -2257,6 +2258,11 @@ devices of an own simulated hardware, each read back):
 - [M] Frames: `ImageResponse` headers for JPEG; for video a 32-byte GenericByteData header with codec
   code 0x0001 JPEG, 0x000A H.264, 0x000E H.265. Status packages carry items: 1 started, 2 motion,
   3 recording, 5 connection lost, 6 database failed, 7 disk low.
+- **The camera clock check** (`api\health.rs`, a CSV report): while a camera is watched live, the time of each key
+  picture is compared with the clock of the service (`Live::clock_seen`); more than 5 s apart is named. Nothing is sent
+  to the camera or the recording server for it, so only cameras watched since the service started are known. [U] whether
+  the time is the camera's or the recording server's (of its arrival), and how much of the difference is the way there:
+  measure against a camera whose clock is set wrong on purpose.
 - Relay (`live.rs`): one upstream per camera, mode and size; limits `liveMaxStreams` (64) and
   `liveMaxViewers` (8, counted in people: one person with the same camera in several cells or tabs
   counts once); browser protocol is JSON `state` / `config` / `status` plus binary frames with a 16-byte

@@ -864,6 +864,31 @@ pub struct Live {
     /// Whose watching of which camera Activity already has, see `note_watching`.
     noted: Noted,
     sockets: Sockets,
+    /// By camera: how far the time of its last key picture lay from the clock of the service, in
+    /// ms, and when (ms since 1970). For the camera clock check; only of cameras watched live.
+    clocks: Mutex<HashMap<String, (i64, i64)>>,
+}
+
+/// The most cameras whose clock is kept.
+const CLOCKS_AT_MOST: usize = 20_000;
+
+impl Live {
+    /// Writes down how far the time of a picture of `camera` lies from the clock of the service.
+    fn clock_seen(&self, camera: &str, picture_ms: u64) {
+        let now = chrono::Utc::now().timestamp_millis();
+        let Ok(picture) = i64::try_from(picture_ms) else { return };
+        let camera = camera.to_lowercase();
+        let mut clocks = self.clocks.lock().unwrap();
+        if clocks.len() >= CLOCKS_AT_MOST && !clocks.contains_key(&camera) {
+            return;
+        }
+        clocks.insert(camera, (picture.saturating_sub(now), now));
+    }
+
+    /// What `clock_seen` wrote, by camera id in small letters: (difference ms, when ms).
+    pub fn clocks(&self) -> HashMap<String, (i64, i64)> {
+        self.clocks.lock().unwrap().clone()
+    }
 }
 
 /// One person watching one stream. Dropping it is leaving.
@@ -913,7 +938,7 @@ impl Live {
     }
 
     pub(crate) fn with(conn: Arc<Conn>, recorders: Arc<Recorders>, store: Arc<Store>, limits: Limits, pace: Pace) -> Arc<Live> {
-        Arc::new(Live { conn, recorders, store, limits, pace, streams: Mutex::new(HashMap::new()), places: Mutex::new(HashMap::new()), pictures: Mutex::new(HashMap::new()), noted: Mutex::new(HashMap::new()), sockets: Sockets::default() })
+        Arc::new(Live { conn, recorders, store, limits, pace, streams: Mutex::new(HashMap::new()), places: Mutex::new(HashMap::new()), pictures: Mutex::new(HashMap::new()), noted: Mutex::new(HashMap::new()), sockets: Sockets::default(), clocks: Mutex::new(HashMap::new()) })
     }
 
     /// How many streams are open and how many viewers they have together, with the limits.
@@ -1213,6 +1238,9 @@ impl Live {
                     }
                     Event::Reply { .. } | Event::Skipped(_) => last_packet = tokio::time::Instant::now(),
                     picture => {
+                        if let Event::Frame { key: true, timestamp_ms, .. } | Event::Jpeg { timestamp_ms, .. } = &picture {
+                            self.clock_seen(camera, *timestamp_ms);
+                        }
                         heard = true;
                         last_packet = tokio::time::Instant::now();
                         last_picture = last_packet;

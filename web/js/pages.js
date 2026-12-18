@@ -380,7 +380,7 @@ function dayHeading(d, today) {
 }
 
 /** The reports of one CSV file each (`CSV_REPORTS` of `report.rs`), written by a schedule or by Write now. */
-export const CSV_REPORTS = [['cameras', 'Camera report'], ['storage', 'Storage report'], ['recorders', 'Recording servers'], ['disabled', 'Disabled devices'], ['counts', 'Device counts'], ['alarms', 'Open alarms'], ['retention', 'Retention check'], ['security', 'Security check'], ['models', 'Models and firmware'], ['naming', 'Naming check']];
+export const CSV_REPORTS = [['cameras', 'Camera report'], ['storage', 'Storage report'], ['recorders', 'Recording servers'], ['disabled', 'Disabled devices'], ['counts', 'Device counts'], ['alarms', 'Open alarms'], ['retention', 'Retention check'], ['security', 'Security check'], ['models', 'Models and firmware'], ['naming', 'Naming check'], ['clocks', 'Camera clocks']];
 /** The reports a schedule writes, by the word the service keeps for each. */
 export const SCHEDULED = { users: 'Roles and users', cameraPermissions: 'Camera permissions', cameraPermissionsAll: 'Camera permissions with disabled cameras', ...Object.fromEntries(CSV_REPORTS) };
 /** When a schedule writes: "every Monday at 06:00" (the day in the browser's language). */

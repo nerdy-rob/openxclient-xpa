@@ -34,7 +34,7 @@ const PREFIXES: [(&str, &str); 4] = [(PREFIX, "users"), (ENABLED_PREFIX, "enable
 /// The reports of one CSV file each, written by `api::csv_report` (the camera report as
 /// `GET /api/status/cameras/csv` hands it out): (word of a schedule and of `reports/run?kind=`,
 /// prefix of the file, what it is about in the list of reports, name).
-pub const CSV_REPORTS: [(&str, &str, &str, &str); 10] = [
+pub const CSV_REPORTS: [(&str, &str, &str, &str); 11] = [
     ("cameras", "camera-report-", "status", "Camera report"),
     ("storage", "storage-report-", "storage", "Storage report"),
     ("recorders", "recording-servers-", "recorders", "Recording servers"),
@@ -45,6 +45,7 @@ pub const CSV_REPORTS: [(&str, &str, &str, &str); 10] = [
     ("security", "security-check-", "security", "Security check"),
     ("models", "camera-models-", "models", "Models and firmware"),
     ("naming", "naming-check-", "naming", "Naming check"),
+    ("clocks", "camera-clocks-", "clocks", "Camera clocks"),
 ];
 /// The reports a schedule writes, by the word of its `report`, with their names.
 pub fn scheduled() -> impl Iterator<Item = (&'static str, &'static str)> {

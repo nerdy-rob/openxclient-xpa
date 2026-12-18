@@ -82,6 +82,7 @@ CSV files of what the service sees, each with the mark that makes Excel read it 
 | **Security check** | hardware, those with findings first: address, HTTPS, model, firmware, when its password was changed and how many days ago, and the findings: reached over HTTP, password not changed for over a year, firmware or password date not known |
 | **Models and firmware** | maker, model and firmware: how many hardware and cameras, how many firmware versions the model has here, and the names of the hardware (the maker is the first word of the model) |
 | **Naming check** | camera, those that do not fit or share a name first: whether its name fits the pattern **Camera names like** (`*` any text, `#` a digit, `?` one character, capitals or not; for example `CAM-###-*`), and whether another camera has the same name |
+| **Camera clocks** | enabled camera, those off by more than 5 seconds first: how far the time of its pictures lay from the clock of the computer of the service when it was last watched live. Cameras nobody watched since the service started are listed as such |
 
 ## The list
 

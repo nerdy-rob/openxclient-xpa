@@ -26,6 +26,7 @@ pub async fn csv_report(app: &AppState, word: &str) -> Result<Vec<u8>, String> {
         "retention" => retention_rows(&retention(app).await?, Utc::now().timestamp_millis()),
         "security" => security_rows(&devices(app).await?, Utc::now().timestamp_millis()),
         "models" => model_rows(&devices(app).await?),
+        "clocks" => clock_rows(&app.sysstatus.report(None), &app.live.clocks()),
         "naming" => {
             let pattern = app.reports.settings().naming;
             if pattern.is_empty() {
@@ -341,6 +342,33 @@ pub(super) fn model_rows(devices: &[Device]) -> Rows {
     rows
 }
 
+// ---------- camera clocks
+
+/// A picture time further than this from the clock of the service is named.
+const CLOCK_OFF_MS: i64 = 5_000;
+
+/// Every camera with how far the time of its pictures lay from the clock of the service when it
+/// was last watched live; those off by more than 5 s first, then those never watched.
+pub(super) fn clock_rows(cameras: &[(crate::sysstatus::DeviceRow, String)], clocks: &HashMap<String, (i64, i64)>) -> Rows {
+    let mut rows = vec![head(&["Camera", "Recording server", "Seen", "Picture time minus service time (s)", "State"])];
+    let mut seen: Vec<(&crate::sysstatus::DeviceRow, Option<&(i64, i64)>)> = cameras.iter().filter(|(c, _)| c.enabled).map(|(c, _)| (c, clocks.get(&c.id.to_lowercase()))).collect();
+    let rank = |k: &Option<&(i64, i64)>| match k {
+        Some((off, _)) if off.abs() > CLOCK_OFF_MS => 0,
+        None => 2,
+        _ => 1,
+    };
+    seen.sort_by_key(|(_, k)| rank(k));
+    for (c, k) in seen {
+        let state = match k {
+            Some((off, _)) if off.abs() > CLOCK_OFF_MS => "Off by more than 5 s",
+            Some(_) => "OK",
+            None => "Not watched live since the service started",
+        };
+        rows.push(vec![c.name.clone(), c.recorder_name.clone(), k.map(|(_, at)| crate::models::moment(*at)).unwrap_or_default(), k.map(|(off, _)| format!("{:.1}", *off as f64 / 1000.0)).unwrap_or_default(), state.into()]);
+    }
+    rows
+}
+
 // ---------- naming
 
 /// Every camera against the naming pattern: those that do not fit, or share a name, first.
@@ -516,6 +544,22 @@ mod tests {
         assert_eq!(rows[1], ["AXIS", "AXIS P3245", "10.1", "1", "2", "2", "C"]);
         assert_eq!(rows[2], ["AXIS", "AXIS P3245", "11.2", "2", "4", "2", "A; B"]);
         assert_eq!(rows[3][..2], ["Bosch", "Bosch X"]);
+    }
+
+    #[test]
+    fn a_camera_whose_pictures_are_off_by_more_than_five_seconds_comes_first() {
+        let row = |id: &str| crate::sysstatus::DeviceRow {
+            id: id.into(), name: id.into(), recorder_id: String::new(), recorder_name: "Rec".into(), hardware_id: String::new(), hardware_name: String::new(), address: String::new(), enabled: true,
+            state: crate::sysstatus::CamState::Online, reason: String::new(), recording: true, recording_off: false, motion: false, overflow: false, db_repair: false,
+            width: None, height: None, codec: None, fps: None, fps_requested: None, bytes_per_second: None, used_bytes: None, at: None,
+        };
+        let cams = [(row("A"), String::new()), (row("B"), String::new()), (row("C"), String::new())];
+        let clocks = HashMap::from([("a".to_string(), (-300, 0)), ("b".to_string(), (-61_000, 0))]);
+        let rows = clock_rows(&cams, &clocks);
+        assert_eq!(rows[1][0], "B");
+        assert_eq!(rows[1][3..], ["-61.0", "Off by more than 5 s"]);
+        assert_eq!(rows[2][3..], ["-0.3", "OK"]);
+        assert_eq!(rows[3][4], "Not watched live since the service started");
     }
 
     #[test]
