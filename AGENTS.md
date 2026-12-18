@@ -1367,7 +1367,7 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   assistant helper" that runs llama-server as LOCAL SERVICE on 127.0.0.1 at every start; then it waits for `/health`.
   `-Remove` takes task and folder away. Without `-Msi` it takes the one `OpenXClient-*-win-x64.msi` beside it. The first setup and the address under Connection › Assistant stay for a person.
 - A release of a `v*` tag carries `OpenXClient-Assistant-<version>-win-x64.zip` (`release.yml`, job `assistant`): the MSI, the model of the
-  release `model-round5` of the training repository `<owner>/openxclient-assistant-training` (checked by its SHA-256; the secret `MODEL_TOKEN`
+  release `model-round6` of the training repository `<owner>/openxclient-assistant-training` (its `round6.gguf`, put in as `openxclient-assistant-Q4_K_M.gguf` and checked by its SHA-256; the secret `MODEL_TOKEN`
   reads it while that repository is private), `install-assistant.ps1` and `install-assistant.cmd` as `Install.cmd`, stored, not compressed.
 - Lines: "assistant asked id chars waiting", "assistant answered id steps ms", "assistant did not answer id ms said",
   "assistant cancelled id"; the question's words are never written. Reading a job is polled (DEBUG).
@@ -3023,10 +3023,8 @@ is kept in line with the code (last checked row by row 2026-12-16); keep it ther
 
 **Not exercised (built, but never run against a real system; for whoever looks into a report about one of them)**
 
-- The assistant: of its plans that change something, switching cameras off and on, renaming them and adding to a camera group
-  were run against a real system (2026-12-17), the frame rate, a bulk rename, a new role with users added and the camera report too
-  (2026-12-18); the other changing actions (users allowed to sign in or not, out of a role) were not; asking a real helper (llama.cpp,
-  a fine-tuned Qwen3-1.7B) and showing cameras and views were tried against a real system (2026-12-17).
+- The assistant: every action of `ACTIONS` was run against a real system (2026-12-17 and 2026-12-18), with a real helper (llama.cpp,
+  a fine-tuned Qwen3-1.7B); only the refusal of a user put into an administrator role was not seen at Run (the plan came, Run was not pressed).
 - Sign-in with an account of a real Active Directory domain, through Kerberos, or with the role held through a Windows
   group only (6.1).
 - The last part of an external sign-in, from the provider back to a session (6.1; tested with stand-ins).
@@ -3277,7 +3275,7 @@ signing, review of the "not planned" rows of the feature table.
 ## 10. Release, documentation site, offline documentation
 
 - The process is in **`RELEASING.md`**, with the order of a build that carries the documentation, the
-  install test by hand and the settings the repository on GitHub needs. Follow it; do not improvise a release. The version is `0.2.0-assistant.1` (`Cargo.toml`, with
+  install test by hand and the settings the repository on GitHub needs. Follow it; do not improvise a release. The version is `0.2.1-beta.1` (the fork's assistant beta, called "beta v0.1" in its release title and notes) (`Cargo.toml`, with
   `license = "MIT"` and the repository address).
 - `release.yml`: tests, documentation, installer, release; started by hand it is a dry run that builds, installs
   and removes the MSI on the runner and publishes nothing. The MSI is unsigned; say so in release notes.
