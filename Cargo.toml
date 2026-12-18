@@ -1,6 +1,6 @@
 [package]
 name = "openxclient"
-version = "0.2.1-beta.1"
+version = "0.2.1-beta.2"
 edition = "2021"
 description = "Open web client for the administration of Milestone XProtect: users, roles, devices, live view, recordings, status, work schedules and reports."
 license = "MIT"

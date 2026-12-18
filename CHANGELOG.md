@@ -7,6 +7,10 @@ short line in plain words (what the user gets, not how).
 
 ## [Unreleased]
 
+## [0.2.1-beta.2] - 2026-12-18
+
+The second beta of the fork with the assistant ("OpenXClient Assistant beta v0.2"), for testing with a small audience: try it on a test system, not on a production one. The zip OpenXClient-Assistant-…-win-x64.zip carries the round 7 model.
+
 ### Added
 
 - Scheduled reports: roles and users, camera permissions (with or without disabled cameras) and the camera report, every day, every week on a day or every month on a day, at a time, into the report folder. The Reports page lists them, adds, changes, switches and deletes them. The daily report of before is the first schedule.
