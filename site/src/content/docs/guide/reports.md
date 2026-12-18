@@ -3,9 +3,9 @@ title: Reports
 description: The reports of OpenXClient. Every role with its users as PDF and Excel, which role may do what on which camera, and the camera report, on schedules or at once.
 ---
 
-**System > OpenXClient > Reports** writes three reports, on schedules or at once. The page and the reports are for
-members of the Administrators role only. It has the cards **Scheduled reports**, **Folder** and **Camera
-permissions**, and below them the reports written.
+**System > OpenXClient > Reports** writes its reports on schedules or at once. The page and the reports are for
+members of the Administrators role only. It has the cards **Scheduled reports**, **Folder**, **Camera
+permissions** and **Health reports**, and below them the reports written.
 
 ![The Reports page](../../../assets/screens/reports.png)
 
@@ -28,7 +28,7 @@ changes it; **Delete schedule…** stops it (the reports it wrote stay).
 
 | | |
 | --- | --- |
-| **Report** | Roles and users, Camera permissions, Camera permissions with disabled cameras, or the Camera report |
+| **Report** | Roles and users, Camera permissions, Camera permissions with disabled cameras, the Camera report, or one of the health reports below |
 | **Every** | Day, Week (on a day of the week) or Month (on day 1 to 28, which every month has) |
 | **At** | The time of day, by the clock of the computer of the service |
 
@@ -65,6 +65,19 @@ Every camera as the system status knows it, as a **CSV** file: state, recording,
 model, address, resolution, frame rate, codec, bit rate and the size of its recordings. Written by a schedule, with
 every camera the service sees; the assistant downloads the same file of the cameras you may see ("give me the
 camera report").
+
+## Health reports
+
+CSV files of what the service sees, each with the mark that makes Excel read it as UTF-8. Choose one in the card
+**Health reports** and press **Write now**, or schedule it.
+
+| Report | One row per |
+| --- | --- |
+| **Storage report** | recording storage and archive: recording server, path, available, used and free GB, how full, state (OK, Nearly full from 90 %, Full from 95 %, Not available), size and how many days it keeps |
+| **Recording servers** | recording server: host, version, enabled, connected or why not, cameras online and offline, Mbit/s, storages |
+| **Disabled devices** | hardware, camera, microphone, speaker, metadata device, input or output that is switched off, with its hardware and recording server |
+| **Device counts** | recording server, and one row All: hardware, cameras, online, offline, not licensed, recording now, recording switched off, and the devices of the other kinds |
+| **Open alarms** | open alarm, newest first, at most 1000: number, name, time, priority, state, source, assigned to, message |
 
 ## The list
 

@@ -28,16 +28,39 @@ const OLD_PREFIX: &str = "camera-permissions-";
 /// A file with the plain prefix above is from before the name said so.
 const ENABLED_PREFIX: &str = "camera-permissions-enabled-";
 const ALL_PREFIX: &str = "camera-permissions-all-";
-/// The camera report (CSV), as `GET /api/status/cameras/csv` hands it out.
-const STATUS_PREFIX: &str = "camera-report-";
-/// What a kept report is about, by the prefix of its file, in the order they are tried.
-const PREFIXES: [(&str, &str); 5] = [(PREFIX, "users"), (ENABLED_PREFIX, "enabled"), (ALL_PREFIX, "all"), (OLD_PREFIX, "cameras"), (STATUS_PREFIX, "status")];
+/// What a kept report of roles and users or camera permissions is about, by the prefix of its file,
+/// in the order they are tried.
+const PREFIXES: [(&str, &str); 4] = [(PREFIX, "users"), (ENABLED_PREFIX, "enabled"), (ALL_PREFIX, "all"), (OLD_PREFIX, "cameras")];
+/// The reports of one CSV file each, written by `api::csv_report` (the camera report as
+/// `GET /api/status/cameras/csv` hands it out): (word of a schedule and of `reports/run?kind=`,
+/// prefix of the file, what it is about in the list of reports, name).
+pub const CSV_REPORTS: [(&str, &str, &str, &str); 6] = [
+    ("cameras", "camera-report-", "status", "Camera report"),
+    ("storage", "storage-report-", "storage", "Storage report"),
+    ("recorders", "recording-servers-", "recorders", "Recording servers"),
+    ("disabled", "disabled-devices-", "disabled", "Disabled devices"),
+    ("counts", "device-counts-", "counts", "Device counts"),
+    ("alarms", "open-alarms-", "alarms", "Open alarms"),
+];
 /// The reports a schedule writes, by the word of its `report`, with their names.
-pub const SCHEDULED: [(&str, &str); 4] = [("users", "Roles and users"), ("cameraPermissions", "Camera permissions"), ("cameraPermissionsAll", "Camera permissions with disabled cameras"), ("cameras", "Camera report")];
+pub fn scheduled() -> impl Iterator<Item = (&'static str, &'static str)> {
+    [("users", "Roles and users"), ("cameraPermissions", "Camera permissions"), ("cameraPermissionsAll", "Camera permissions with disabled cameras")].into_iter().chain(CSV_REPORTS.iter().map(|(word, _, _, name)| (*word, *name)))
+}
+
+/// The prefixes of the files of every report with what each is about, in the order they are tried.
+fn prefixes() -> impl Iterator<Item = (&'static str, &'static str)> {
+    PREFIXES.into_iter().chain(CSV_REPORTS.iter().map(|(_, prefix, about, _)| (*prefix, *about)))
+}
+
+/// The CSV report of a word, by its place in `CSV_REPORTS`.
+pub fn csv_report(word: &str) -> Option<&'static (&'static str, &'static str, &'static str, &'static str)> {
+    CSV_REPORTS.iter().find(|r| r.0 == word)
+}
 pub const SCHEDULES_AT_MOST: usize = 20;
 const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
-/// How the camera report is read: the system status lives beside the reports, not in them.
-pub type CameraSource = Box<dyn Fn() -> Pin<Box<dyn Future<Output = Vec<u8>> + Send>> + Send + Sync>;
+/// How a CSV report of `CSV_REPORTS` is read, by its word: the system status lives beside the
+/// reports, not in them. Else the sentence why it could not be.
+pub type CsvSource = Box<dyn Fn(&'static str) -> Pin<Box<dyn Future<Output = Result<Vec<u8>, String>> + Send>> + Send + Sync>;
 const CANCELLED: &str = "The report was cancelled";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
@@ -88,7 +111,7 @@ pub struct Schedule {
     /// Made by the service when empty.
     #[serde(default)]
     pub id: String,
-    /// A word of `SCHEDULED`.
+    /// A word of `scheduled()`.
     pub report: String,
     /// "day", "week" or "month".
     pub every: String,
@@ -112,13 +135,12 @@ impl Schedule {
             "users" => What::Users,
             "cameraPermissions" => What::Cameras { disabled: false },
             "cameraPermissionsAll" => What::Cameras { disabled: true },
-            "cameras" => What::CameraReport,
-            _ => return None,
+            word => What::Csv(csv_report(word)?.0),
         })
     }
 
     pub fn name(&self) -> &'static str {
-        SCHEDULED.iter().find(|(word, _)| *word == self.report).map_or("Report", |(_, name)| name)
+        scheduled().find(|(word, _)| *word == self.report).map_or("Report", |(_, name)| name)
     }
 
     /// The schedule in words, for Activity and the log: "Camera report every Monday at 06:00".
@@ -173,8 +195,8 @@ pub enum What {
     Users,
     /// What every role can do on every camera; `disabled`: the cameras that are switched off too.
     Cameras { disabled: bool },
-    /// Every camera as the system status knows it.
-    CameraReport,
+    /// A CSV report of `CSV_REPORTS`, by its word.
+    Csv(&'static str),
 }
 
 #[derive(Clone, Default)]
@@ -207,7 +229,7 @@ pub struct Reports {
     daily: Mutex<Daily>,
     /// Why the folder of the reports cannot be written to, as it was last tried, and when.
     folder: Mutex<Option<(Instant, Option<String>)>>,
-    cameras: OnceLock<CameraSource>,
+    csv: OnceLock<CsvSource>,
 }
 
 /// Whether the service can write into `dir`, by doing it: else the sentence. It runs as an
@@ -310,7 +332,7 @@ struct Data {
 /// The id and the kind of a report file, and whether it is about camera permissions.
 /// (id, kind of file, what it is about: "users", or for camera permissions "enabled", "all" or "cameras").
 fn parse(file_name: &str) -> Option<(&str, &str, &'static str)> {
-    let (rest, about) = PREFIXES.iter().find_map(|(prefix, about)| file_name.strip_prefix(prefix).map(|rest| (rest, *about)))?;
+    let (rest, about) = prefixes().find_map(|(prefix, about)| file_name.strip_prefix(prefix).map(|rest| (rest, about)))?;
     let (id, kind) = rest.rsplit_once('.')?;
     (matches!(kind, "pdf" | "xlsx" | "csv") && id.starts_with(|c: char| c.is_ascii_digit())).then_some((id, kind, about))
 }
@@ -318,12 +340,12 @@ fn parse(file_name: &str) -> Option<(&str, &str, &'static str)> {
 impl Reports {
     pub fn new(dir: PathBuf, store: Arc<Store>, conn: Arc<Conn>) -> Reports {
         let _ = std::fs::create_dir_all(&dir);
-        Reports { dir, store, conn, progress: Mutex::new(Progress::default()), daily: Mutex::new(Daily::default()), folder: Mutex::new(None), cameras: OnceLock::new() }
+        Reports { dir, store, conn, progress: Mutex::new(Progress::default()), daily: Mutex::new(Daily::default()), folder: Mutex::new(None), csv: OnceLock::new() }
     }
 
-    /// How the camera report is read; set once at the start.
-    pub fn camera_report_from(&self, source: CameraSource) {
-        let _ = self.cameras.set(source);
+    /// How the CSV reports are read; set once at the start.
+    pub fn csv_reports_from(&self, source: CsvSource) {
+        let _ = self.csv.set(source);
     }
 
     /// Tries the folder of the reports, at the start and once an hour: a folder the service
@@ -506,9 +528,10 @@ impl Reports {
             .rev()
             .map(|((id, old), (pdf, xlsx, csv))| {
                 let created = NaiveDateTime::parse_from_str(id, "%Y-%m-%d_%H%M%S").ok().map(|t| t.format("%Y-%m-%dT%H:%M:%S").to_string());
-                // `kind`: "users", "status" (the camera report), else camera permissions; `disabledCameras`:
-                // whether the disabled cameras are in it, null for a report that does not say.
-                json!({ "id": id, "created": created, "pdf": pdf, "xlsx": xlsx, "csv": csv, "kind": old, "cameraPermissions": !matches!(*old, "users" | "status"), "disabledCameras": match *old { "all" => Some(true), "enabled" => Some(false), _ => None } })
+                // `kind`: "users", what a CSV report is about ("status" the camera report), else camera permissions;
+                // `name` of a CSV report; `disabledCameras`: whether the disabled cameras are in it, null for a report that does not say.
+                let csv_name = CSV_REPORTS.iter().find(|r| r.2 == *old).map(|r| r.3);
+                json!({ "id": id, "created": created, "pdf": pdf, "xlsx": xlsx, "csv": csv, "kind": old, "name": csv_name, "cameraPermissions": *old != "users" && csv_name.is_none(), "disabledCameras": match *old { "all" => Some(true), "enabled" => Some(false), _ => None } })
             })
             .collect();
         let now = Local::now().naive_local();
@@ -522,7 +545,7 @@ impl Reports {
             .collect();
         let next = next_of.values().min().cloned();
         json!({
-            "settings": settings, "kinds": SCHEDULED.iter().map(|(word, name)| json!({ "report": word, "name": name })).collect::<Vec<_>>(), "nextOf": next_of, "schedulesAtMost": SCHEDULES_AT_MOST, "folder": self.dir().to_string_lossy(), "defaultFolder": self.dir.to_string_lossy(), "maxKeepDays": MAX_KEEP_DAYS,
+            "settings": settings, "kinds": scheduled().map(|(word, name)| json!({ "report": word, "name": name })).collect::<Vec<_>>(), "nextOf": next_of, "schedulesAtMost": SCHEDULES_AT_MOST, "folder": self.dir().to_string_lossy(), "defaultFolder": self.dir.to_string_lossy(), "maxKeepDays": MAX_KEEP_DAYS,
             // Why nothing can be written there now (the rights of the folder), or null.
             "folderError": self.folder_error(),
             "running": p.running, "canCancel": p.running && p.manual && !p.cancel, "cancelling": p.running && p.cancel, "done": p.done, "total": p.total, "lastError": p.last_error,
@@ -536,7 +559,7 @@ impl Reports {
             return None;
         }
         let dir = self.dir();
-        PREFIXES.iter().map(|(prefix, _)| dir.join(format!("{prefix}{id}.{kind}"))).find(|path| path.is_file())
+        prefixes().map(|(prefix, _)| dir.join(format!("{prefix}{id}.{kind}"))).find(|path| path.is_file())
     }
 
     pub fn delete(&self, id: &str) -> bool {
@@ -607,13 +630,13 @@ impl Reports {
             What::Users => ("Roles and users", "PDF, Excel"),
             What::Cameras { disabled: true } => ("Camera permissions with disabled cameras", "PDF, CSV"),
             What::Cameras { disabled: false } => ("Camera permissions without disabled cameras", "PDF, CSV"),
-            What::CameraReport => ("Camera report", "CSV"),
+            What::Csv(word) => (csv_report(word).map_or("Report", |r| r.3), "CSV"),
         };
         let timer = crate::log::timer("report", format!("{} {}", title.to_lowercase(), crate::log::kv("by", if who.is_empty() { "a schedule" } else { who })), 60_000);
         let result = match what {
             What::Users => self.write().await,
             What::Cameras { disabled } => self.write_cameras(disabled).await,
-            What::CameraReport => self.write_camera_report().await,
+            What::Csv(word) => self.write_csv(word).await,
         };
         let cancelled = result.as_ref().is_err_and(|e| e == CANCELLED);
         // A schedule tries again every ten minutes while it fails: the first failure of a day,
@@ -676,11 +699,12 @@ impl Reports {
         written
     }
 
-    /// The camera report, as `GET /api/status/cameras/csv` hands it out, of every camera the
-    /// service account sees (the status is asked anew first). One file, so nothing half stays.
-    async fn write_camera_report(&self) -> Result<String, String> {
-        let source = self.cameras.get().ok_or("The camera report cannot be written here.")?;
-        let bytes = source().await;
+    /// A CSV report of `CSV_REPORTS`, of everything the service account sees (the status is asked
+    /// anew first). One file, so nothing half stays.
+    async fn write_csv(&self, word: &'static str) -> Result<String, String> {
+        let (_, prefix, _, _) = csv_report(word).ok_or("This kind of report is not known.")?;
+        let source = self.csv.get().ok_or("This report cannot be written here.")?;
+        let bytes = source(word).await?;
         self.go_on()?;
         let mut created = Local::now().naive_local();
         while self.file(&created.format("%Y-%m-%d_%H%M%S").to_string(), "csv").is_some() {
@@ -688,7 +712,7 @@ impl Reports {
         }
         let id = created.format("%Y-%m-%d_%H%M%S").to_string();
         let dir = self.dir();
-        let path = dir.join(format!("{STATUS_PREFIX}{id}.csv"));
+        let path = dir.join(format!("{prefix}{id}.csv"));
         let file = path.clone();
         let written = tokio::task::spawn_blocking(move || {
             std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;

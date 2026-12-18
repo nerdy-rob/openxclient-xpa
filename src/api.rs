@@ -40,6 +40,7 @@ mod devadmin;
 mod alarmdefs;
 pub(crate) mod external;
 mod events;
+mod health;
 mod timeprofiles;
 mod roles;
 mod rules;
@@ -2692,12 +2693,7 @@ async fn remove_group_members(State(app): State<App>, Extension(Who(who)): Exten
 
 // ---------- reports
 
-/// The camera report as a scheduled run writes it: every camera the service account sees, the
-/// status asked anew first.
-pub async fn camera_report_file(app: &AppState) -> Vec<u8> {
-    app.sysstatus.refresh().await;
-    logcsv::camera_report(&app.sysstatus.report(None))
-}
+pub use health::csv_report;
 
 async fn reports(State(app): State<App>) -> R {
     Ok(Json(app.reports.overview()))
@@ -2718,12 +2714,12 @@ async fn put_report_settings(State(app): State<App>, Extension(Who(who)): Extens
 /// Starts a report and answers at once; the page asks how far it is. For administrators only, and
 /// written with the login of the service, as the daily report is. "?kind=cameras" writes the
 /// camera permissions instead of the roles and users, with "&disabled=1" also for the cameras
-/// that are switched off.
+/// that are switched off; another word of `report::CSV_REPORTS` writes that CSV report.
 async fn run_report(State(app): State<App>, Extension(Who(who)): Extension<Who>, Query(q): Query<HashMap<String, String>>) -> R {
     let what = match q.get("kind").map(String::as_str) {
         None | Some("users") => crate::report::What::Users,
         Some("cameras") => crate::report::What::Cameras { disabled: q.get("disabled").is_some_and(|v| v == "1") },
-        Some(_) => return Err(bad("This kind of report is not known.")),
+        Some(word) => crate::report::What::Csv(crate::report::csv_report(word).ok_or_else(|| bad("This kind of report is not known."))?.0),
     };
     app.conn.need()?;
     app.reports.begin(true).map_err(conflict)?;

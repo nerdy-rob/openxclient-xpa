@@ -379,8 +379,10 @@ function dayHeading(d, today) {
   return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : whenText(d, d.getFullYear() === today.getFullYear() ? 'weekday' : 'dayLong');
 }
 
+/** The reports of one CSV file each (`CSV_REPORTS` of `report.rs`), written by a schedule or by Write now. */
+export const CSV_REPORTS = [['cameras', 'Camera report'], ['storage', 'Storage report'], ['recorders', 'Recording servers'], ['disabled', 'Disabled devices'], ['counts', 'Device counts'], ['alarms', 'Open alarms']];
 /** The reports a schedule writes, by the word the service keeps for each. */
-export const SCHEDULED = { users: 'Roles and users', cameraPermissions: 'Camera permissions', cameraPermissionsAll: 'Camera permissions with disabled cameras', cameras: 'Camera report' };
+export const SCHEDULED = { users: 'Roles and users', cameraPermissions: 'Camera permissions', cameraPermissionsAll: 'Camera permissions with disabled cameras', ...Object.fromEntries(CSV_REPORTS) };
 /** When a schedule writes: "every Monday at 06:00" (the day in the browser's language). */
 export const everyWords = (s) => `${s.every === 'week' ? `every ${dayWord(s.day % 7, 'long')}` : s.every === 'month' ? `every month on day ${s.day}` : 'every day'} at ${s.time}`;
 
@@ -420,10 +422,13 @@ export function reportsPage(main, { chrome }) {
   // The camera permissions are written when asked for, never daily.
   const withDisabled = h('ak-switch', {}, 'Include disabled cameras');
   const runCameras = h('button', { class: 'pill small', type: 'button' }, 'Write now');
+  // The CSV reports, written when asked for or by a schedule.
+  const csvKind = h('ak-select', { 'aria-label': 'Report', value: 'storage' }, CSV_REPORTS.map(([v, text]) => h('option', { value: v }, text)));
+  const runCsv = h('button', { class: 'pill small', type: 'button' }, 'Write now');
   let timer = null;
   let built = false;
   let listed = ''; // the reports the list was built of
-  const nameOf = (x) => (x.kind === 'status' ? 'Camera report' : x.cameraPermissions ? `Camera permissions${x.disabledCameras === true ? ' with disabled cameras' : x.disabledCameras === false ? ' without disabled cameras' : ''}` : 'Roles and users');
+  const nameOf = (x) => (x.name ? x.name : x.cameraPermissions ? `Camera permissions${x.disabledCameras === true ? ' with disabled cameras' : x.disabledCameras === false ? ' without disabled cameras' : ''}` : 'Roles and users');
   const file = (x, kind, label) => (x[kind] ? h('a', { class: 'pill small rp-file', href: `api/reports/${x.id}/${kind}`, download: true, 'data-tip': size(x[kind]), 'aria-label': `${label}, ${size(x[kind])}` }, icon('download'), label) : null);
 
   const paint = (r) => {
@@ -440,6 +445,7 @@ export function reportsPage(main, { chrome }) {
     folderState.hidden = !r.folderError;
     runNow.disabled = r.running;
     runCameras.disabled = r.running;
+    runCsv.disabled = r.running;
     cancel.hidden = !r.canCancel;
     keep.toggleAttribute('disabled', !own);
     kept = r.settings.schedules || [];
@@ -452,7 +458,7 @@ export function reportsPage(main, { chrome }) {
         on.addEventListener('change', () => saveSchedules(kept.map((y) => (y.id === x.id ? { ...y, enabled: !!on.checked } : y)), on.checked ? 'Scheduled report switched on' : 'Scheduled report switched off'));
         const next = r.nextOf?.[x.id];
         return h('div', { class: 'rp-sch', tabindex: '0', dataset: { id: x.id, name: `${SCHEDULED[x.report]} ${everyWords(x)}` } },
-          icon(x.report === 'users' ? 'shield' : 'camera'),
+          icon(x.report === 'users' ? 'shield' : x.report.startsWith('camera') ? 'camera' : 'chart'),
           h('span', { class: 'grow' }, h('span', { class: 'title' }, SCHEDULED[x.report]), h('span', { class: 'sub' }, everyWords(x))),
           h('span', { class: 'sec rp-time' }, x.enabled && next ? `Next ${short(wall(next))}` : ''),
           on);
@@ -473,7 +479,7 @@ export function reportsPage(main, { chrome }) {
     // Every reading of a running report comes here: the rows are built again only when they changed, so none goes under a press.
     const rows = JSON.stringify([r.reports, isoDay(today)]);
     if (rows !== listed) fill(list, days.length ? days.map((d) => h('section', { class: 'rp-day' }, h('div', { class: 'cap' }, d.head), h('div', { class: 'rp-rows' }, d.rows.map(([x, at]) => h('div', { class: 'rp-row', tabindex: '0', dataset: { id: x.id, name: nameOf(x) } },
-      icon(x.kind === 'users' ? 'shield' : 'camera'),
+      icon(x.kind === 'users' ? 'shield' : x.name && x.kind !== 'status' ? 'chart' : 'camera'),
       h('span', { class: 'title' }, nameOf(x)),
       h('span', { class: 'sec rp-time' }, at ? whenText(at, 'minute') : x.id),
       h('span', { class: 'rp-files' }, file(x, 'pdf', 'PDF'), file(x, 'xlsx', 'Excel'), file(x, 'csv', 'CSV'))))))) : empty('No reports yet'));
@@ -522,6 +528,7 @@ export function reportsPage(main, { chrome }) {
   });
   runNow.addEventListener('click', async () => { if (runNow.classList.contains('busy')) return; runNow.classList.add('busy'); await run(async () => paint(await post('reports/run')), 'Writing the report…'); runNow.classList.remove('busy'); });
   runCameras.addEventListener('click', async () => { if (runCameras.classList.contains('busy')) return; runCameras.classList.add('busy'); await run(async () => paint(await post(`reports/run?kind=cameras${withDisabled.checked ? '&disabled=1' : ''}`)), 'Writing the camera permissions…'); runCameras.classList.remove('busy'); });
+  runCsv.addEventListener('click', async () => { if (runCsv.classList.contains('busy')) return; runCsv.classList.add('busy'); await run(async () => paint(await post(`reports/run?kind=${csvKind.value}`)), 'Writing the report…'); runCsv.classList.remove('busy'); });
   cancel.addEventListener('click', () => run(async () => paint(await post('reports/cancel')), 'The report is cancelled'));
   const remove = async (row) => {
     const name = `${row.dataset.name} · ${row.querySelector('.rp-time')?.textContent || ''}`;
@@ -536,7 +543,8 @@ export function reportsPage(main, { chrome }) {
       h('div', { class: 'rp-ctl rp-wide' }, h('div', { class: 'lc-head' }, round('history'), h('span', { class: 'grow' }, h('span', { class: 'title' }, 'Scheduled reports')), add),
         schedules, h('div', { class: 'rp-line' }, h('span', { class: 'sec' }, 'Keep reports for'), keep), state),
       control('folder', 'Folder', folderText, choose, folderState),
-      own ? control('camera', 'Camera permissions', null, runCameras, h('div', { class: 'rp-line' }, withDisabled)) : null),
+      own ? control('camera', 'Camera permissions', null, runCameras, h('div', { class: 'rp-line' }, withDisabled)) : null,
+      own ? control('chart', 'Health reports', null, runCsv, h('div', { class: 'rp-line' }, csvKind)) : null),
     list));
   run(load);
   return { update: () => true, stop: () => { running = false; clearTimeout(timer); } };

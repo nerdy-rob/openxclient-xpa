@@ -762,6 +762,18 @@ impl SysStatus {
         rows
     }
 
+    /// Every recording server with its storages and figures, as the Overview has them: the health reports.
+    pub fn recorders(&self) -> Vec<RecorderOut> {
+        let inner = self.inner.lock().unwrap();
+        let rows = inner.rows(None);
+        inner.recorders.iter().map(|r| inner.recorder_out(r, &rows)).collect()
+    }
+
+    /// Every hardware of the snapshot: the health reports.
+    pub fn hardware_all(&self) -> Vec<HardwareRow> {
+        self.inner.lock().unwrap().hardware.clone()
+    }
+
     /// One hardware out of the snapshot, None when it is not known (yet). Does not count as looking.
     pub fn hardware_one(&self, id: &str) -> Option<HardwareRow> {
         self.inner.lock().unwrap().hardware.iter().find(|h| h.id.eq_ignore_ascii_case(id)).cloned()

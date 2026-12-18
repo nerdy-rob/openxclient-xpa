@@ -341,12 +341,12 @@ async fn run(args: Vec<String>, stop: impl std::future::Future<Output = ()> + Se
         }
     });
     let status = Arc::downgrade(&state);
-    reports.camera_report_from(Box::new(move || {
+    reports.csv_reports_from(Box::new(move |word| {
         let status = status.clone();
         Box::pin(async move {
             match status.upgrade() {
-                Some(app) => api::camera_report_file(&app).await,
-                None => Vec::new(),
+                Some(app) => api::csv_report(&app, word).await,
+                None => Err("The service is stopping.".into()),
             }
         })
     }));
