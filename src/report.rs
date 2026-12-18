@@ -34,7 +34,7 @@ const PREFIXES: [(&str, &str); 4] = [(PREFIX, "users"), (ENABLED_PREFIX, "enable
 /// The reports of one CSV file each, written by `api::csv_report` (the camera report as
 /// `GET /api/status/cameras/csv` hands it out): (word of a schedule and of `reports/run?kind=`,
 /// prefix of the file, what it is about in the list of reports, name).
-pub const CSV_REPORTS: [(&str, &str, &str, &str); 9] = [
+pub const CSV_REPORTS: [(&str, &str, &str, &str); 10] = [
     ("cameras", "camera-report-", "status", "Camera report"),
     ("storage", "storage-report-", "storage", "Storage report"),
     ("recorders", "recording-servers-", "recorders", "Recording servers"),
@@ -44,6 +44,7 @@ pub const CSV_REPORTS: [(&str, &str, &str, &str); 9] = [
     ("retention", "retention-check-", "retention", "Retention check"),
     ("security", "security-check-", "security", "Security check"),
     ("models", "camera-models-", "models", "Models and firmware"),
+    ("naming", "naming-check-", "naming", "Naming check"),
 ];
 /// The reports a schedule writes, by the word of its `report`, with their names.
 pub fn scheduled() -> impl Iterator<Item = (&'static str, &'static str)> {
@@ -60,6 +61,38 @@ pub fn csv_report(word: &str) -> Option<&'static (&'static str, &'static str, &'
     CSV_REPORTS.iter().find(|r| r.0 == word)
 }
 pub const SCHEDULES_AT_MOST: usize = 20;
+const NAMING_AT_MOST: usize = 200;
+
+/// Whether a name fits a naming pattern: `*` any text, `#` one digit, `?` one character, the rest
+/// itself without regard to case. The whole name must fit.
+pub fn fits(pattern: &str, name: &str) -> bool {
+    let p: Vec<char> = pattern.to_lowercase().chars().collect();
+    let n: Vec<char> = name.to_lowercase().chars().collect();
+    // Greedy with one step back to the last star, as a shell does: no recursion, at most |p|·|n| steps.
+    let (mut i, mut j, mut star, mut from) = (0, 0, None, 0);
+    while j < n.len() {
+        match p.get(i) {
+            Some('*') => {
+                star = Some(i);
+                from = j;
+                i += 1;
+            }
+            Some(c) if *c == n[j] || *c == '?' || (*c == '#' && n[j].is_ascii_digit()) => {
+                i += 1;
+                j += 1;
+            }
+            _ => match star {
+                Some(at) => {
+                    i = at + 1;
+                    from += 1;
+                    j = from;
+                }
+                None => return false,
+            },
+        }
+    }
+    p[i..].iter().all(|c| *c == '*')
+}
 const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
 /// How a CSV report of `CSV_REPORTS` is read, by its word: the system status lives beside the
 /// reports, not in them. Else the sentence why it could not be.
@@ -80,11 +113,13 @@ pub struct ReportSettings {
     pub folder: String,
     /// None only in settings of a version before schedules.
     pub schedules: Option<Vec<Schedule>>,
+    /// The pattern camera names are checked against by the naming check (`fits`); empty: none set.
+    pub naming: String,
 }
 
 impl Default for ReportSettings {
     fn default() -> Self {
-        ReportSettings { enabled: true, time: "06:00".into(), keep_days: MAX_KEEP_DAYS, folder: String::new(), schedules: None }
+        ReportSettings { enabled: true, time: "06:00".into(), keep_days: MAX_KEEP_DAYS, folder: String::new(), schedules: None, naming: String::new() }
     }
 }
 
@@ -494,6 +529,10 @@ impl Reports {
         }
         s.schedules = Some(schedules);
         s.folder = s.folder.trim().to_string();
+        s.naming = s.naming.trim().to_string();
+        if s.naming.chars().count() > NAMING_AT_MOST || s.naming.chars().any(char::is_control) {
+            return Err(format!("A naming pattern is one line of at most {NAMING_AT_MOST} characters."));
+        }
         if !s.folder.is_empty() {
             // The folder must be on this computer, exist or be creatable, and the service must be
             // able to write there: it runs as an account of its own, not as who chose the folder.
@@ -1472,6 +1511,31 @@ fn pdf_report(d: &Data) -> Vec<u8> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_fits_a_pattern_of_stars_digits_and_single_characters_without_regard_to_case() {
+        assert!(fits("CAM-###-*", "cam-012-Gate east"));
+        assert!(fits("CAM-###-*", "CAM-012-"));
+        assert!(!fits("CAM-###-*", "CAM-12-Gate"));
+        assert!(!fits("CAM-###-*", "Gate CAM-012-x"));
+        assert!(fits("*-??", "Yard-NE"));
+        assert!(!fits("*-??", "Yard-N"));
+        assert!(fits("a*b*c", "aXXbYYbc"));
+        assert!(fits("", ""));
+        assert!(!fits("", "x"));
+        assert!(fits("*", "anything"));
+        // a long name against many stars ends at once
+        assert!(!fits(&"*a".repeat(50), &"b".repeat(5000)));
+    }
+
+    #[test]
+    fn a_naming_pattern_is_one_short_line() {
+        let (reports, _) = reports("naming");
+        assert!(reports.save_settings(&ReportSettings { naming: "CAM-\n###".into(), ..Default::default() }).is_err());
+        assert!(reports.save_settings(&ReportSettings { naming: "x".repeat(201), ..Default::default() }).is_err());
+        reports.save_settings(&ReportSettings { naming: "  CAM-### ".into(), ..Default::default() }).unwrap();
+        assert_eq!(reports.settings().naming, "CAM-###");
+    }
 
     fn sample() -> Data {
         let user = |n: &str, enabled: Option<bool>, roles: &[&str]| User { name: n.into(), account: n.to_lowercase(), kind: if enabled.is_some() { "Basic" } else { "Windows" }, enabled, off_shift: enabled == Some(false), roles: roles.iter().map(|r| r.to_string()).collect() };

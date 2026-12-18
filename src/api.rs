@@ -2707,7 +2707,8 @@ async fn put_report_settings(State(app): State<App>, Extension(Who(who)): Extens
     let kept = app.reports.settings();
     let schedules: Vec<String> = kept.schedules().iter().map(|s| s.words()).collect();
     let schedules = if schedules.is_empty() { "no scheduled reports".to_string() } else { schedules.join("; ") };
-    app.store.audit(&who, "Report settings changed", &format!("{schedules}; kept {} days, in {}", kept.keep_days, app.reports.dir().display()), true);
+    let naming = if kept.naming.is_empty() { String::new() } else { format!("; camera names like \"{}\"", kept.naming) };
+    app.store.audit(&who, "Report settings changed", &format!("{schedules}; kept {} days, in {}{naming}", kept.keep_days, app.reports.dir().display()), true);
     Ok(Json(app.reports.overview()))
 }
 

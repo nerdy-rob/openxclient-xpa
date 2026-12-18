@@ -380,7 +380,7 @@ function dayHeading(d, today) {
 }
 
 /** The reports of one CSV file each (`CSV_REPORTS` of `report.rs`), written by a schedule or by Write now. */
-export const CSV_REPORTS = [['cameras', 'Camera report'], ['storage', 'Storage report'], ['recorders', 'Recording servers'], ['disabled', 'Disabled devices'], ['counts', 'Device counts'], ['alarms', 'Open alarms'], ['retention', 'Retention check'], ['security', 'Security check'], ['models', 'Models and firmware']];
+export const CSV_REPORTS = [['cameras', 'Camera report'], ['storage', 'Storage report'], ['recorders', 'Recording servers'], ['disabled', 'Disabled devices'], ['counts', 'Device counts'], ['alarms', 'Open alarms'], ['retention', 'Retention check'], ['security', 'Security check'], ['models', 'Models and firmware'], ['naming', 'Naming check']];
 /** The reports a schedule writes, by the word the service keeps for each. */
 export const SCHEDULED = { users: 'Roles and users', cameraPermissions: 'Camera permissions', cameraPermissionsAll: 'Camera permissions with disabled cameras', ...Object.fromEntries(CSV_REPORTS) };
 /** When a schedule writes: "every Monday at 06:00" (the day in the browser's language). */
@@ -425,6 +425,9 @@ export function reportsPage(main, { chrome }) {
   // The CSV reports, written when asked for or by a schedule.
   const csvKind = h('ak-select', { 'aria-label': 'Report', value: 'storage' }, CSV_REPORTS.map(([v, text]) => h('option', { value: v }, text)));
   const runCsv = h('button', { class: 'pill small', type: 'button' }, 'Write now');
+  // The pattern of camera names the naming check goes by: * any text, # a digit, ? one character.
+  const naming = h('ak-field', { label: 'Camera names like', placeholder: 'CAM-###-*' });
+  let namingNow = '';
   let timer = null;
   let built = false;
   let listed = ''; // the reports the list was built of
@@ -438,6 +441,10 @@ export function reportsPage(main, { chrome }) {
       built = true;
     }
     folderNow = r.settings.folder;
+    namingNow = r.settings.naming || '';
+    if (!naming.contains(document.activeElement) && document.activeElement !== naming) naming.value = namingNow;
+    naming.toggleAttribute('disabled', !own);
+    naming.hidden = csvKind.value !== 'naming';
     folderDefault = r.defaultFolder;
     folderText.textContent = r.folder;
     folderText.dataset.tip = r.folder;
@@ -504,7 +511,7 @@ export function reportsPage(main, { chrome }) {
       if (main.isConnected) timer = setTimeout(follow, running ? 3000 : QUIET);
     });
   };
-  const body = (list) => ({ schedules: list, keepDays: Number(keep.value) || 365, folder: folderNow });
+  const body = (list) => ({ schedules: list, keepDays: Number(keep.value) || 365, folder: folderNow, naming: namingNow });
   const save = () => own && run(async () => paint(await put('reports/settings', body(kept))), 'Report settings saved');
   // A refusal puts the switch back: the rows are drawn again from what the service has.
   const saveSchedules = async (list, done) => { if (!(await run(async () => paint(await put('reports/settings', body(list))), done))) { shown = ''; run(load); } };
@@ -528,6 +535,8 @@ export function reportsPage(main, { chrome }) {
   });
   runNow.addEventListener('click', async () => { if (runNow.classList.contains('busy')) return; runNow.classList.add('busy'); await run(async () => paint(await post('reports/run')), 'Writing the report…'); runNow.classList.remove('busy'); });
   runCameras.addEventListener('click', async () => { if (runCameras.classList.contains('busy')) return; runCameras.classList.add('busy'); await run(async () => paint(await post(`reports/run?kind=cameras${withDisabled.checked ? '&disabled=1' : ''}`)), 'Writing the camera permissions…'); runCameras.classList.remove('busy'); });
+  csvKind.addEventListener('change', () => { naming.hidden = csvKind.value !== 'naming'; });
+  naming.addEventListener('change', () => { const typed = (naming.value || '').trim(); if (typed !== namingNow) { namingNow = typed; save(); } });
   runCsv.addEventListener('click', async () => { if (runCsv.classList.contains('busy')) return; runCsv.classList.add('busy'); await run(async () => paint(await post(`reports/run?kind=${csvKind.value}`)), 'Writing the report…'); runCsv.classList.remove('busy'); });
   cancel.addEventListener('click', () => run(async () => paint(await post('reports/cancel')), 'The report is cancelled'));
   const remove = async (row) => {
@@ -544,7 +553,7 @@ export function reportsPage(main, { chrome }) {
         schedules, h('div', { class: 'rp-line' }, h('span', { class: 'sec' }, 'Keep reports for'), keep), state),
       control('folder', 'Folder', folderText, choose, folderState),
       own ? control('camera', 'Camera permissions', null, runCameras, h('div', { class: 'rp-line' }, withDisabled)) : null,
-      own ? control('chart', 'Health reports', null, runCsv, h('div', { class: 'rp-line' }, csvKind)) : null),
+      own ? control('chart', 'Health reports', null, runCsv, h('div', { class: 'rp-line' }, csvKind), naming) : null),
     list));
   run(load);
   return { update: () => true, stop: () => { running = false; clearTimeout(timer); } };

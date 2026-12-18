@@ -26,6 +26,13 @@ pub async fn csv_report(app: &AppState, word: &str) -> Result<Vec<u8>, String> {
         "retention" => retention_rows(&retention(app).await?, Utc::now().timestamp_millis()),
         "security" => security_rows(&devices(app).await?, Utc::now().timestamp_millis()),
         "models" => model_rows(&devices(app).await?),
+        "naming" => {
+            let pattern = app.reports.settings().naming;
+            if pattern.is_empty() {
+                return Err("Set the pattern of camera names on the Reports page first.".into());
+            }
+            naming_rows(&pattern, &app.sysstatus.report(None))
+        }
         _ => return Err("This kind of report is not known.".into()),
     };
     Ok(file(rows))
@@ -330,6 +337,20 @@ pub(super) fn model_rows(devices: &[Device]) -> Rows {
             versions.to_string(),
             list.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join("; "),
         ]);
+    }
+    rows
+}
+
+// ---------- naming
+
+/// Every camera against the naming pattern: those that do not fit, or share a name, first.
+pub(super) fn naming_rows(pattern: &str, cameras: &[(crate::sysstatus::DeviceRow, String)]) -> Rows {
+    let mut rows = vec![head(&["Camera", "Fits the pattern", "Same name as another camera", "Enabled", "Hardware", "Recording server"])];
+    let twice = |name: &str| cameras.iter().filter(|(c, _)| c.name.eq_ignore_ascii_case(name)).count() > 1;
+    let mut checked: Vec<(&crate::sysstatus::DeviceRow, bool, bool)> = cameras.iter().map(|(c, _)| (c, crate::report::fits(pattern, &c.name), twice(&c.name))).collect();
+    checked.sort_by_key(|(_, fit, twice)| *fit && !*twice);
+    for (c, fit, twice) in checked {
+        rows.push(vec![c.name.clone(), yes(fit), yes(twice), yes(c.enabled), c.hardware_name.clone(), c.recorder_name.clone()]);
     }
     rows
 }
