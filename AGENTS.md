@@ -2072,9 +2072,11 @@ Administrators; the camera list is filtered to what the caller may read.
   [C] Blur is `<blur id level="1..10" …/>`; other levels are refused; `removable` is the liftable versus
   permanent switch. The page uses two brushes and shows solid as level 11.
 - [M] `failoverSetting`: `FullSupport`, `LiveOnly`, `Disabled`.
-- [U] The frame rate of a stream is a value of the part `settings` whose key the driver names (the assistant looks for
+- The frame rate of a stream is a value of the part `settings` whose key the driver names (the assistant looks for
   `FPS`, `Framerate`, `FramesPerSecond`, `MaxFPS`, `MaxFramerate` in any case, `FPS_KEY` of `assistant.js`), with its
-  choices or range in the definitions. Not yet measured on a real system.
+  choices or range in the definitions. [M] 2026 R2, Universal 1 channel driver (2026-12-18, through the assistant): `settings`
+  holds one entry with `stream`, a list of four, each with `FPS` (`valueType` double, `MinValue` 0.00028, `MaxValue` 60.0);
+  a `PUT` of the four values was taken and read back. [U] the key of other drivers.
 
 **Microphones, speakers, metadata, inputs and outputs** [M] (2026 R2, 2026-12-16; the writes through the product on the
 devices of an own simulated hardware, each read back):
@@ -3022,7 +3024,8 @@ is kept in line with the code (last checked row by row 2026-12-16); keep it ther
 **Not exercised (built, but never run against a real system; for whoever looks into a report about one of them)**
 
 - The assistant: of its plans that change something, switching cameras off and on, renaming them and adding to a camera group
-  were run against a real system (2026-12-17); the other changing actions (frame rate, bulk rename and new roles among them) and the camera report were not; asking a real helper (llama.cpp,
+  were run against a real system (2026-12-17), the frame rate, a bulk rename, a new role with users added and the camera report too
+  (2026-12-18); the other changing actions (users allowed to sign in or not, out of a role) were not; asking a real helper (llama.cpp,
   a fine-tuned Qwen3-1.7B) and showing cameras and views were tried against a real system (2026-12-17).
 - Sign-in with an account of a real Active Directory domain, through Kerberos, or with the role held through a Windows
   group only (6.1).
