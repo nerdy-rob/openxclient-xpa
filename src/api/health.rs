@@ -25,6 +25,7 @@ pub async fn csv_report(app: &AppState, word: &str) -> Result<Vec<u8>, String> {
         "alarms" => alarm_rows(&open_alarms(app).await?),
         "retention" => retention_rows(&retention(app).await?, Utc::now().timestamp_millis()),
         "security" => security_rows(&devices(app).await?, Utc::now().timestamp_millis()),
+        "models" => model_rows(&devices(app).await?),
         _ => return Err("This kind of report is not known.".into()),
     };
     Ok(file(rows))
@@ -305,6 +306,34 @@ pub(super) fn security_rows(devices: &[Device], now_ms: i64) -> Rows {
     rows
 }
 
+/// The maker of a model, as the first word of its name ("AXIS P3245-V" is AXIS): a guess, as
+/// Milestone has no field for it.
+pub(super) fn maker(model: &str) -> String {
+    model.split_whitespace().next().unwrap_or("").to_string()
+}
+
+/// The hardware grouped by maker, model and firmware, with how many and which.
+pub(super) fn model_rows(devices: &[Device]) -> Rows {
+    let mut groups: BTreeMap<(String, String, String), Vec<&Device>> = BTreeMap::new();
+    for d in devices {
+        groups.entry((maker(&d.model).to_uppercase(), d.model.clone(), d.firmware.clone())).or_default().push(d);
+    }
+    let mut rows = vec![head(&["Maker", "Model", "Firmware", "Hardware", "Cameras", "Firmware versions of the model", "Hardware names"])];
+    for ((_, model, firmware), list) in &groups {
+        let versions = groups.keys().filter(|(_, m, _)| m == model).count();
+        rows.push(vec![
+            maker(model),
+            model.clone(),
+            firmware.clone(),
+            list.len().to_string(),
+            list.iter().map(|d| d.cameras).sum::<usize>().to_string(),
+            versions.to_string(),
+            list.iter().map(|d| d.name.as_str()).collect::<Vec<_>>().join("; "),
+        ]);
+    }
+    rows
+}
+
 // ---------- retention
 
 /// The earliest moment the oldest recording is looked for from: 2000-01-01.
@@ -456,6 +485,16 @@ mod tests {
         assert_eq!(rows[1][3], "No");
         assert_eq!(rows[2][..4], ["A", "Rec", "https://192.0.2.10/", "Yes"]);
         assert_eq!(rows[2][9], "");
+    }
+
+    #[test]
+    fn hardware_is_grouped_by_maker_model_and_firmware() {
+        let d = |name: &str, model: &str, firmware: &str| Device { name: name.into(), recorder: String::new(), address: String::new(), model: model.into(), enabled: true, password_ms: None, firmware: firmware.into(), cameras: 2 };
+        let rows = model_rows(&[d("A", "AXIS P3245", "11.2"), d("B", "AXIS P3245", "11.2"), d("C", "AXIS P3245", "10.1"), d("D", "Bosch X", "")]);
+        assert_eq!(rows.len(), 4);
+        assert_eq!(rows[1], ["AXIS", "AXIS P3245", "10.1", "1", "2", "2", "C"]);
+        assert_eq!(rows[2], ["AXIS", "AXIS P3245", "11.2", "2", "4", "2", "A; B"]);
+        assert_eq!(rows[3][..2], ["Bosch", "Bosch X"]);
     }
 
     #[test]

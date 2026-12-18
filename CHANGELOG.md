@@ -9,6 +9,7 @@ short line in plain words (what the user gets, not how).
 
 ### Added
 
+- A report of the hardware by maker, model and firmware version.
 - The security check: hardware reached over HTTP, with an old password or an unknown firmware, as a report.
 - The retention check: per camera how many days of recordings it holds against what its storage promises, as a report written now or on a schedule.
 - Health reports as CSV files, written now or on a schedule: storage, recording servers, disabled devices, device counts and open alarms.
