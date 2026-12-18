@@ -899,7 +899,7 @@
   .vw-cams > ak-field { width: auto; flex: none; }
   .vw-switch { flex: none; display: flex; } .vw-switch > button { flex: 1; justify-content: center; }
   .vw-count { display: inline-block; box-sizing: border-box; min-width: 18px; height: 18px; margin-left: 6px; padding: 0 5px; border-radius: 9px; background: var(--danger); color: var(--on-danger); font-size: 11px; font-weight: 650; line-height: 18px; text-align: center; }
-  .al-head { flex: none; display: flex; gap: 8px; } .al-head > ak-field { flex: 1; min-width: 0; width: auto; } .al-filter { flex: none; width: 104px; }
+  .al-head { flex: none; display: flex; gap: 8px; } .al-head > ak-field { flex: 1; min-width: 0; width: auto; } .al-filter { flex: none; width: 104px; } .al-head > .pill.icon { flex: none; }
   .al-list { display: flex; flex-direction: column; gap: 1px; }
   .al-row { flex: none; gap: 8px; } .al-row > .al-i { display: grid; flex: none; } .al-i svg { width: 16px; height: 16px; }
   .al-i.high { color: var(--red); } .al-i.medium { color: var(--orange); } .al-i.low { color: var(--sec); }

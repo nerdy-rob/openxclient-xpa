@@ -23,6 +23,9 @@ priority, state and source.
 - **Search alarms…** finds alarms by name, message and source (**Ctrl+F** while the list is shown).
 - The state beside it: **Open** (New, In progress and On hold together; the start), **New**, **In progress**,
   **On hold** or **Closed**. Closed alarms are shown only under **Closed**.
+- The filter button after it keeps filters you use often: **Save this filter…** keeps the state and the search under a
+  name, a press on a name puts them back, and **Delete a saved filter** takes one away. Up to 20, kept in this browser
+  for you.
 
 | | |
 | --- | --- |

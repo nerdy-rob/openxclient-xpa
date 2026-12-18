@@ -4,7 +4,7 @@
 // and may change is Milestone's decision: the service asks with the user's own login.
 //
 //   alarmCenter({ cameras, onCount, onPanel })
-//     .el            the panel (search, state filter, list)
+//     .el            the panel (search, state filter, saved filters, list)
 //     .open(id)      opens the dialog of an alarm: its cameras play inside it, the grid of the Viewing mode stays as it is
 //     .focus()       puts the cursor into the search
 //     .shown(on)     the panel is in sight (or not)
@@ -18,6 +18,7 @@ import { client, onClient } from './client.js';
 import { chimeFor } from './chime.js';
 import { pickDialog } from './picker.js';
 import { formDialog, menuAt, isMenuKey, keepFocus, working } from './ui.js';
+import { S } from './state.js';
 
 // Milestone writes a person as "name ([basic]\\name)" or "name (DOMAIN\\name)"; the name alone is enough.
 const person = (v) => (v || '').replace(/ \((\[[^\]]*\]|[^\\()]+)\\[^()]*\)$/, '');
@@ -66,7 +67,11 @@ export function alarmCenter({ cameras = () => new Map(), onCount = () => {}, onP
   const search = h('ak-field', { type: 'search', placeholder: 'Search alarms…' });
   const state = h('ak-select', { value: filter, 'aria-label': 'State', class: 'al-filter' }, FILTERS.map(([v, text]) => h('option', { value: v }, text)));
   const list = h('div', { class: 'tree al-list', role: 'listbox', 'aria-label': 'Alarms', 'aria-multiselectable': 'true', tabindex: '-1' });
-  const el = h('div', { class: 'al-panel', hidden: true }, h('div', { class: 'al-head' }, search, state), list);
+  // Saved filters: a state and a search under a name the user gave, in this browser per user (their values are kept, by their choice).
+  const savedKey = () => `oxc.alarms.saved.${String(S.user || '').toLowerCase()}`;
+  const saved = () => { try { const list = JSON.parse(kept(savedKey(), '[]')); return Array.isArray(list) ? list.filter((x) => x && typeof x.name === 'string' && FILTERS.some(([v]) => v === x.state)) : []; } catch { return []; } };
+  const savedButton = h('button', { class: 'pill icon', type: 'button', 'aria-label': 'Saved filters', 'data-tip': 'Saved filters', 'aria-haspopup': 'menu', prop: { innerHTML: ic('filter') } });
+  const el = h('div', { class: 'al-panel', hidden: true }, h('div', { class: 'al-head' }, search, state, savedButton), list);
 
   const all = () => (filter === 'closed' ? closed || [] : [...open.values()].filter((a) => filter === 'open' || a.state.level === LEVEL[filter]));
   const hit = (a) => !term || matches(`${a.name} ${a.message} ${a.source} ${a.localId}`, term);
@@ -109,12 +114,43 @@ export function alarmCenter({ cameras = () => new Map(), onCount = () => {}, onP
   }
 
   search.addEventListener('input', () => { term = search.value.trim(); paint(); });
-  state.addEventListener('change', () => {
-    filter = state.value;
+  const chooseState = (value) => {
+    filter = value;
     keep('oxc.alarms.filter', filter);
     picked = new Set();
     if (filter === 'closed') readClosed(); else closed = null;
     paint();
+  };
+  state.addEventListener('change', (e) => { if (e.target === state) chooseState(state.value); });
+  const apply = (x) => {
+    search.value = x.term || '';
+    term = search.value.trim();
+    state.value = x.state;
+    if (x.state !== filter) chooseState(x.state); else paint();
+  };
+  const SAVED_AT_MOST = 20;
+  const saveFilter = async () => {
+    const name = h('ak-field', { label: 'Name', value: term || FILTERS.find(([v]) => v === filter)[1] });
+    await formDialog({ title: 'Save this filter', body: [name], primary: { label: 'Save', run: () => {
+      const text = (name.value || '').trim();
+      if (!text) throw new Error('Give the filter a name.');
+      if (text.length > 100) throw new Error('A name has at most 100 characters.');
+      const others = saved().filter((x) => x.name.toLowerCase() !== text.toLowerCase());
+      if (others.length >= SAVED_AT_MOST) throw new Error(`At most ${SAVED_AT_MOST} filters are kept. Delete one first.`);
+      keep(savedKey(), JSON.stringify([...others, { name: text, state: filter, term }]));
+      toast(`Saved the filter “${text}”`, { kind: 'ok' });
+    } } });
+  };
+  const dropFilter = (x) => { keep(savedKey(), JSON.stringify(saved().filter((y) => y.name !== x.name))); toast(`Deleted the filter “${x.name}”`, { kind: 'ok' }); };
+  savedButton.addEventListener('click', () => {
+    const list = saved();
+    const box = savedButton.getBoundingClientRect();
+    menuAt(box.left, box.bottom, [
+      ...list.map((x) => ({ label: x.name, icon: 'filter', run: () => apply(x) })),
+      ...(list.length ? [{ sep: true }] : []),
+      { label: 'Save this filter…', icon: 'plus', run: saveFilter },
+      ...(list.length ? [{ sep: true }, { label: 'Delete a saved filter', icon: 'trash', danger: true, items: list.map((x) => ({ label: x.name, run: () => dropFilter(x) })) }] : []),
+    ], 'Saved filters');
   });
 
   async function readClosed() {

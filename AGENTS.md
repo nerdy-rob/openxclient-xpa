@@ -378,7 +378,7 @@ windows-service, rcgen, x509-parser, p12-keystore, roxmltree, rust_xlsxwriter, f
 | `ptz.js` | PTZ layer over a live picture: ring, zoom, click to centre, presets (`presetMenu`; `go(name)` through its socket, after a stop), home; stops asking after a refusal. |
 | `presets.js` | PTZ presets: `presetMenu` (the menu of the cell's pin icon and of the PTZ layer: the presets, the patrolling profiles, then "Save this position…" and "Edit presets…" for who may; from 16 on a search, `pickDialog`), `presetsPane` (the presets as rows with a ⋯ menu, below them the patrolling profiles: the content of the dialog "Edit presets…" and the tab Presets of a camera page). |
 | `patrols.js` | Patrolling profiles: `patrolList` (a card per profile in the look of the Storage tab: preset → after N seconds → preset …, from the top again, what comes when it ends), the dialog of one (`profileDialog`: rows with a grip, dragged or moved with ↑ ↓; presets added through `pickDialog`, several at once), `patrolEntries` (Start and Stop patrolling for the menu of a live cell; waits 1.5 s at most for `running`). |
-| `alarms.js` | Alarm panel of the Viewing mode (`alarmCenter`, `alarmPictures`; 4.5). |
+| `alarms.js` | Alarm panel of the Viewing mode (`alarmCenter`, `alarmPictures`; saved filters `saved`, `saveFilter`; 4.5). |
 | `exports.js` | Export dialog (`ask`, built of parts, each with its element and its share of the request) and the list of the user's exports with progress (`exportsCenter`). |
 | `assistant.js` | The assistant's dialog (4.5): `askAssistant(text)`; the question asked and followed, the plan as steps in words (`words`), its names found among what the page shows (`known`, `fits`, `resolve`; a name that fits several is chosen in a select, with "All N" where the step takes a list), every step checked before the first runs (`prepare`: the frame rate against the camera's definitions, `frameRates`, `frameRateValue`; the names of a bulk rename, `renamed`; a new role's name and rights; no user into an administrator role), the steps run through the page's routes (`run`). |
 | `reasons.js` | The reason before recordings are opened (5.7): `askReason`, `openArchive`, `reasonOwed`, `heldReason`, `forgetReason`, `whenAsked`, `reasonOf`. |
@@ -796,7 +796,7 @@ profiles and alarm definitions. The database holds the rest (2.4).
 | Smart bar lists | 15 s to 2 min | age |
 | Definitions, event lists of a wizard | while it lives | closing it |
 | Stop actions, link names, XProtect view names, `oxc.page` (per user) | until sign-out | `resetAll` (2.3) |
-| `localStorage` `oxc.*`: looks, filters (never their values), last view, tabs and recent picks per user, the last 200 alarms a sound was played for | for good | the user |
+| `localStorage` `oxc.*`: looks, filters (never their values, but the alarm filters a user saves by name, `oxc.alarms.saved.<user>`), last view, tabs and recent picks per user, the last 200 alarms a sound was played for | for good | the user |
 
 **Two people at once.** The service reads, changes and writes its own things under `store.editing()` (nothing is
 awaited while it is held). User groups, work schedules, XVideo-Wall entries and shared own views carry `modified`: the page sends
@@ -1413,6 +1413,10 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
 - The switch **Cameras | Alarms** (`ak-seg .vw-switch`) at the foot of the side swaps the camera tree for
   the alarm panel (`oxc.view.panel`). **Owner's exception to "no numbers":** Alarms carries the number
   of New alarms the user may see (`.vw-count`, hidden at 0).
+- Saved filters (owner's choice, 2026-12-18): a button with the filter icon after the state filter opens a menu of the
+  filters saved by name (a press puts their state and search back), "Save this filter…" (the state and search as they
+  are, under a name of at most 100 characters; the same name again replaces it) and the submenu "Delete a saved filter".
+  At most 20, in this browser per user (`oxc.alarms.saved.<user>`), never on the service.
 - Panel: search (name, message, source), state filter (Open, New, In progress, On hold, Closed;
   `oxc.alarms.filter`), newest first, **one line per alarm** (owner's decision): state icon (bell New,
   tick In progress, pause On hold, ticked circle Closed) in the priority's colour, name (bold while New),
