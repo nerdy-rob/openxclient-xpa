@@ -23,6 +23,7 @@ pub async fn csv_report(app: &AppState, word: &str) -> Result<Vec<u8>, String> {
         "disabled" => disabled_rows(&app.sysstatus.report(None), &app.sysstatus.hardware_all(), &other_devices(app).await?),
         "counts" => count_rows(&app.sysstatus.recorders(), &app.sysstatus.report(None), &app.sysstatus.hardware_all(), &other_devices(app).await?),
         "alarms" => alarm_rows(&open_alarms(app).await?),
+        "retention" => retention_rows(&retention(app).await?, Utc::now().timestamp_millis()),
         _ => return Err("This kind of report is not known.".into()),
     };
     Ok(file(rows))
@@ -216,9 +217,144 @@ pub(super) fn alarm_rows(alarms: &[Value]) -> Rows {
     rows
 }
 
+// ---------- retention
+
+/// The earliest moment the oldest recording is looked for from: 2000-01-01.
+const EPOCH_MS: i64 = 946_684_800_000;
+const DAY_MS: i64 = 86_400_000;
+/// Cameras asked at once, and how long a recording server has for one camera.
+const AT_ONCE: usize = 4;
+const ANSWER_WITHIN: Duration = Duration::from_secs(15);
+
+/// What is known of one camera for the retention check.
+#[derive(Debug, Clone, PartialEq)]
+pub(super) struct Kept {
+    pub camera: String,
+    pub recorder: String,
+    pub storage: String,
+    /// How long its storage and the archives after it keep recordings together, in minutes.
+    pub promised_minutes: Option<u64>,
+    /// When the camera was made, in ms.
+    pub created_ms: Option<i64>,
+    pub recording_off: bool,
+    /// The begin of its oldest recording and the end of its newest, in ms; Err why they could not be asked.
+    pub span: Result<Option<(i64, i64)>, String>,
+}
+
+/// Each enabled camera with the time its storage promises to keep recordings and the oldest and
+/// newest recording its recording server has. Two `SequencesGetAround` per camera with the token of
+/// the service, four cameras at a time; reads only.
+async fn retention(app: &AppState) -> Result<Vec<Kept>, String> {
+    let client = app.conn.need().map_err(|e| e.message)?;
+    let rows = app.sysstatus.report(None);
+    let configured = client.cameras_all().await.map_err(|e| e.message)?;
+    let recorders = app.conn.recorders().await.map_err(|e| e.message)?;
+    // storage id -> (name, minutes its storage keeps and then its archives keep)
+    let mut storages: HashMap<String, (String, Option<u64>)> = HashMap::new();
+    for r in recorders.iter().filter(|r| rows.iter().any(|(c, _)| c.recorder_id.eq_ignore_ascii_case(&r.id))) {
+        for st in client.recorder_storages(&r.id).await.map_err(|e| e.message)? {
+            let id = st["id"].as_str().unwrap_or("").to_lowercase();
+            let archives = client.call(Method::GET, &format!("storages/{id}/archiveStorages"), None).await.map(|a| a["array"].as_array().cloned().unwrap_or_default()).unwrap_or_default();
+            // The archives are a chain by retention time (6.10): the longest of all is how long a recording stays.
+            let longest = std::iter::once(&st).chain(archives.iter()).filter_map(|x| x["retainMinutes"].as_u64()).max();
+            storages.insert(id, (st["name"].as_str().unwrap_or("").to_string(), longest));
+        }
+    }
+    let now = Utc::now().timestamp_millis();
+    let mut all = vec![];
+    for some in rows.iter().filter(|(c, _)| c.enabled).collect::<Vec<_>>().chunks(AT_ONCE) {
+        let asked = join_all(some.iter().map(|(c, _)| {
+            let recorder = recorders.iter().find(|r| r.id.eq_ignore_ascii_case(&c.recorder_id)).cloned();
+            async move {
+                let r = recorder.ok_or("Its recording server is not known.")?;
+                let r = &r;
+                let ask = |center, before, after| async move {
+                    tokio::time::timeout(ANSWER_WITHIN, app.recorders.sequences_around(r, &c.id, center, before, after)).await.map_err(|_| "The recording server did not answer in time.".to_string())?
+                };
+                let (oldest, newest) = tokio::join!(ask(EPOCH_MS, 0, 1), ask(now, 1, 0));
+                let (oldest, newest) = (oldest?, newest?);
+                Ok::<_, String>(oldest.iter().map(|s| s.0).min().zip(newest.iter().map(|s| s.1).max()))
+            }
+        }))
+        .await;
+        for ((c, _), span) in some.iter().zip(asked) {
+            let item = configured.iter().find(|x| x["id"].as_str().is_some_and(|id| id.eq_ignore_ascii_case(&c.id)));
+            let storage = item.and_then(|x| x["recordingStorage"]["id"].as_str()).unwrap_or("").to_lowercase();
+            let (storage, promised) = storages.get(&storage).cloned().unwrap_or_default();
+            let created = item.and_then(|x| x["createdDate"].as_str()).and_then(|t| DateTime::parse_from_rfc3339(t).ok()).map(|t| t.timestamp_millis());
+            all.push(Kept { camera: c.name.clone(), recorder: c.recorder_name.clone(), storage, promised_minutes: promised, created_ms: created, recording_off: c.recording_off, span });
+        }
+    }
+    Ok(all)
+}
+
+/// How one camera keeps its recordings, in words: "OK", "Shorter than set", "Nothing in 24 hours",
+/// "No recordings", "Recording switched off" or "Not asked"; and the days it holds now.
+pub(super) fn retention_state(k: &Kept, now_ms: i64) -> (&'static str, Option<f64>) {
+    let span = match &k.span {
+        Err(_) => return ("Not asked", None),
+        Ok(None) if k.recording_off => return ("Recording switched off", None),
+        Ok(None) => return ("No recordings", None),
+        Ok(Some(span)) => *span,
+    };
+    let held = (span.1 - span.0) as f64 / DAY_MS as f64;
+    if now_ms - span.1 > DAY_MS {
+        return ("Nothing in 24 hours", Some(held));
+    }
+    // What can be expected: what the storage promises, but no more than the camera has been there.
+    let promised = k.promised_minutes.map(|m| m as f64 / 1440.0);
+    let age = k.created_ms.map(|t| (now_ms - t) as f64 / DAY_MS as f64);
+    let expected = match (promised, age) {
+        (Some(p), Some(a)) => Some(p.min(a)),
+        (p, _) => p,
+    };
+    // A day of slack: recordings are deleted in steps, and a camera may record on motion only.
+    if expected.is_some_and(|e| held < e - 1.0) { ("Shorter than set", Some(held)) } else { ("OK", Some(held)) }
+}
+
+/// Every enabled camera: how long its storage keeps recordings, and how long it holds now.
+pub(super) fn retention_rows(kept: &[Kept], now_ms: i64) -> Rows {
+    let mut rows = vec![head(&["Camera", "Recording server", "Storage", "Keeps (days)", "Oldest recording", "Newest recording", "Holds (days)", "State", "Why"])];
+    let day = |ms: i64| crate::models::moment(ms);
+    for k in kept {
+        let (state, held) = retention_state(k, now_ms);
+        let span = k.span.as_ref().ok().copied().flatten();
+        rows.push(vec![
+            k.camera.clone(),
+            k.recorder.clone(),
+            k.storage.clone(),
+            k.promised_minutes.map(days).unwrap_or_default(),
+            span.map(|s| day(s.0)).unwrap_or_default(),
+            span.map(|s| day(s.1)).unwrap_or_default(),
+            held.map(|d| format!("{d:.1}")).unwrap_or_default(),
+            state.into(),
+            k.span.as_ref().err().cloned().unwrap_or_default(),
+        ]);
+    }
+    rows
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_camera_holding_less_than_its_storage_keeps_is_shorter_than_set_but_not_a_new_one() {
+        let now = 100 * DAY_MS;
+        let kept = |span, created: Option<i64>| Kept { camera: "Gate".into(), recorder: "Rec".into(), storage: "Local".into(), promised_minutes: Some(30 * 1440), created_ms: created, recording_off: false, span };
+        // 30 days promised, 10 held, the camera is old: shorter than set
+        assert_eq!(retention_state(&kept(Ok(Some((now - 10 * DAY_MS, now))), Some(0)), now), ("Shorter than set", Some(10.0)));
+        // the camera was made 10 days ago: as much as can be
+        assert_eq!(retention_state(&kept(Ok(Some((now - 10 * DAY_MS, now))), Some(now - 10 * DAY_MS)), now).0, "OK");
+        // 29.5 of 30 days: within the day of slack
+        assert_eq!(retention_state(&kept(Ok(Some((now - 59 * DAY_MS / 2, now))), None), now).0, "OK");
+        // the newest recording is two days old
+        assert_eq!(retention_state(&kept(Ok(Some((now - 30 * DAY_MS, now - 2 * DAY_MS))), None), now).0, "Nothing in 24 hours");
+        assert_eq!(retention_state(&kept(Ok(None), None), now).0, "No recordings");
+        assert_eq!(retention_state(&Kept { recording_off: true, ..kept(Ok(None), None) }, now).0, "Recording switched off");
+        let rows = retention_rows(&[kept(Err("The recording server did not answer in time.".into()), None)], now);
+        assert_eq!(rows[1][3..], ["30", "", "", "", "Not asked", "The recording server did not answer in time."]);
+    }
 
     #[test]
     fn retention_is_said_in_days_and_sizes_in_gigabytes() {

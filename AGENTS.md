@@ -301,7 +301,7 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `api\archives.rs` | Archives of a recording storage (6.10): list with fill level and schedule (`of_storage`, `view`), new (`add`: POST, then the schedule with a PATCH), change (`update`), delete (`remove`, the last one only); the chain by retention time (`fits`, `neighbours`), the two forms of a schedule (`Schedule`), the read-back (`write`), the questions (`shrinks` of `servers.rs`, `fewer_pictures`, `costs_to_delete`) and the one before a storage with archives is removed (`go_along`). |
 | `api\servers.rs` | Recording server settings and parts, storages, failover servers and groups, mobile server. |
 | `api\assistant.rs` | The assistant (4.5): a question to the helper an administrator set (`SETTING`, `helper_address`: this computer only), asked as a job (`Asks`: one at a time, `OPEN_AT_MOST`, `ANSWER_WITHIN`, `KEPT_FOR`; routes `ask`, `answer`, `cancel`), the answer checked against `ACTIONS` (`checked`); what the helper is told (`instructions`, `schema`); routes `settings/assistant`. |
-| `api\health.rs` | The health reports of `report::CSV_REPORTS` (`csv_report`): storage, recording servers, disabled devices, device counts, open alarms, beside the camera report; read with the service account, from the system status asked anew and a list request for what it does not hold (`other_devices`, `open_alarms`); nothing is written to Milestone. |
+| `api\health.rs` | The health reports of `report::CSV_REPORTS` (`csv_report`): storage, recording servers, disabled devices, device counts, open alarms, the retention check (`retention`, `retention_state`), beside the camera report; read with the service account, from the system status asked anew and a list request for what it does not hold (`other_devices`, `open_alarms`); nothing is written to Milestone. |
 | `api\reasons.rs` | A reason before playback and export (section 5.7): `asked`, `given`, `because`, the refusals `ARCHIVE_FIRST` / `EXPORT_FIRST`. |
 | `api\support.rs` | Server report (section 2.8): own ZIP writer (deflate and CRC from `flate2`; `stored_layout`, the headers of a stored ZIP with ZIP64 around files sent as they lie on disk, is also used by exports), `Cleaner`, `gather` / `pack`, routes `settings/report`. |
 | `datafolder.rs` | The data folder as the installer leaves it (`--prepare-data`): `prepare` (trusted, or set aside and made anew), `make`, `set_aside` (section 2.4). |
@@ -2292,6 +2292,13 @@ devices of an own simulated hardware, each read back):
   `SequencesGetAround` (previous and next recording), `PresetMoveTo`, `PTZMoveStart`,
   `PTZMoveStop`, `PTZMoveHome`, `PTZCenter`, `PTZGetAbsolutePosition`. Known but unused: `PresetGetList`, `JPEGGetAt*`,
   `PTZRectangle`, `PTZMoveAbsolute` / `Relative`, `PTZReserveSession`, `StartManualRecording`.
+- **The retention check** (`api\health.rs` `retention`, a CSV report): per enabled camera `SequencesGetAround` with the
+  service's token twice, centred on 2000-01-01 with one sequence after (the oldest) and on now with one before (the
+  newest), four cameras at a time, 15 s each; what is promised is the longest `retainMinutes` of the camera's storage
+  (`recordingStorage`) and its archives (`storages/<id>/archiveStorages`), but no more than the camera's age by its
+  `createdDate`. Held a day less than that is "Shorter than set"; a newest recording older than 24 hours "Nothing in 24
+  hours". [U] that the first call answers the oldest recording however far back it lies, that `createdDate` is on a
+  camera, and how archived recordings are counted: never run against a recording server.
 - Timeline and sequences need Playback **and** Read sequences (`READ_SEQUENCES`) of the camera for the
   signed-in user ([U] whether Milestone itself asks for it on `TimeLineInformationGet`). Limits per user
   and minute in 2.5.
@@ -3052,7 +3059,8 @@ is kept in line with the code (last checked row by row 2026-12-16); keep it ther
   system), hot standby (6.10), saving the position a
   PTZ camera stands at and sending it to a preset made here, starting and stopping a patrol (the camera was offline, 6.13),
   the rule actions new device settings, remote recordings between two times and event on another site (6.17), an
-  output switched by hand (only against a stand-in, 6.8).
+  output switched by hand (only against a stand-in, 6.8), the health reports (`api\health.rs`; only the parts that
+  need no Milestone are tested), above all the retention check (6.13).
 - Installer and Windows service (installed and set up with a real Milestone system; these were not looked at there): the log and server
   report under the installed service, `FIREWALLPUBLIC`, `PrepareData` as SYSTEM
   (its code is tested in temporary folders with junctions), command-line values over remembered ones, launch conditions, the same-version upgrade,

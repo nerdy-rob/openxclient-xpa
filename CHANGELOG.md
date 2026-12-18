@@ -9,6 +9,7 @@ short line in plain words (what the user gets, not how).
 
 ### Added
 
+- The retention check: per camera how many days of recordings it holds against what its storage promises, as a report written now or on a schedule.
 - Health reports as CSV files, written now or on a schedule: storage, recording servers, disabled devices, device counts and open alarms.
 - The Overview names cameras that are online but not recording now, and cameras whose recording is switched off; the camera report has a column for it.
 

@@ -78,6 +78,7 @@ CSV files of what the service sees, each with the mark that makes Excel read it 
 | **Disabled devices** | hardware, camera, microphone, speaker, metadata device, input or output that is switched off, with its hardware and recording server |
 | **Device counts** | recording server, and one row All: hardware, cameras, online, offline, not licensed, recording now, recording switched off, and the devices of the other kinds |
 | **Open alarms** | open alarm, newest first, at most 1000: number, name, time, priority, state, source, assigned to, message |
+| **Retention check** | enabled camera: how many days its storage and archives keep, its oldest and newest recording, how many days it holds now, and a state: OK, Shorter than set (a day less than set, or than the camera's age), Nothing in 24 hours, No recordings, Recording switched off, Not asked (with why) |
 
 ## The list
 
