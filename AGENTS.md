@@ -1358,7 +1358,8 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
 - A plan is `{say, steps: [{action, …}]}` of the actions of `ACTIONS` only (show cameras, a camera group, a view,
   the alarms, open a page; enable, disable, rename cameras; cameras into and out of a camera group; users into and
   out of a role; basic users allowed to sign in or not; the camera report; the frame rate of cameras; cameras renamed
-  by a pattern; a new role with the rights of a template of `catalog.rs`; a scheduled report), at most 20 steps; it names
+  by a pattern; a new role with the rights of a template of `catalog.rs`; a scheduled report; an answer about how the
+  system is), at most 20 steps; it names
   things by words, never by id. A value that is no name (`Text`: frame rate, pattern, rights, the parts of a schedule) is one line of at most 256 characters; the
   page checks what it means.
   Anything else is "The assistant answered with nothing OpenXClient can do." and a WARN line with why.
@@ -1379,7 +1380,10 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   `week on Monday`, `month on day 1`; `HH:MM`; a folder like `D:\Reports`, or `current`) is for administrators only; its
   step names the report, how often, the time and the folder before Run (the folder of every report, said so when it
   changes), and it is added to the schedules through `PUT /api/reports/settings`, which checks it again. The camera report is a
-  download (it runs at once). A plan that only shows things
+  download (it runs at once). A health answer (`checkHealth {which}`: `offline`, `problems`, `notRecording`, `recordingOff`,
+  `storage`, `servers`; `HEALTH`, `health`) runs at once too and stays in the dialog: its step says how many, with up to
+  ten names and "and N more", out of `status/devices?state=` and `status/system` as the user may see them (the status is
+  asked anew when it is not ready). A word of the CSV reports may be scheduled as well. A plan that only shows things
   runs at once; any other runs on Run, step by step through the routes the page uses anyway, each with its own
   Activity entry (a camera already in the group is "Already in <group>" on its step, not a plain Done); after a failure of a step "Run the rest" goes on from the step that failed (after a refused check nothing ran, and the button stays). The plan itself writes no entry.
 - `tools\install-assistant.ps1` sets up one computer, elevated: the MSI (`-Msi`), the model checked by its SHA-256 (`-Model`,

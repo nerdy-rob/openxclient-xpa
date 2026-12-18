@@ -18,7 +18,14 @@ import { SCHEDULED, everyWords } from './pages.js';
 const POLL = 2000; // how often an open question is asked about
 const CHOICES = 20; // names offered when a word fits several things
 const ALL_AT_MOST = 64; // things one word may stand for at once (cameras a grid shows)
-const SHOWS = new Set(['showCameras', 'showGroup', 'showView', 'showAlarms', 'openPage', 'cameraReport']);
+const SHOWS = new Set(['showCameras', 'showGroup', 'showView', 'showAlarms', 'openPage', 'cameraReport', 'checkHealth']);
+// What the answers of `checkHealth` are about: the words of the plan, what the step says, and where the answer comes from.
+const HEALTH = {
+  offline: ['Which cameras are offline', 'offline'], problems: ['Which cameras have a problem', 'problem'],
+  notrecording: ['Which online cameras are not recording now', 'notrecording'], recordingoff: ['Which cameras have recording switched off', 'recordingoff'],
+  storage: ['Which storages are nearly full or not available', null], servers: ['Which recording servers are not connected', null],
+};
+const ANSWERS_AT_MOST = 10; // names an answer lists before "and N more"
 const NAME_AT_MOST = 256; // as the service takes a name (NAME_AT_MOST)
 const RIGHTS = { live: 'live', archive: 'archive', export: 'export', none: '' }; // templates of catalog.rs
 // Words that stand for all of a kind, in a list of names: every camera, every user in no administrator role
@@ -68,7 +75,7 @@ const NAMES = {
   cameras: ['cameras', 'camera'], camera: ['cameras', 'camera'], group: ['groups', 'camera group'], view: ['views', 'view'], page: ['pages', 'page'],
   users: ['users', 'user'], role: ['roles', 'role'],
 };
-const where = (action, key) => (['createRole', 'scheduleReport'].includes(action) ? null : ['addToGroup', 'removeFromGroup'].includes(action) && key === 'group' ? ['cameraGroups', 'camera group']
+const where = (action, key) => (['createRole', 'scheduleReport', 'checkHealth'].includes(action) ? null : ['addToGroup', 'removeFromGroup'].includes(action) && key === 'group' ? ['cameraGroups', 'camera group']
   : ['enableUsers', 'disableUsers'].includes(action) && key === 'users' ? ['basic', 'basic user'] : NAMES[key]);
 
 /** A schedule as the plan says it ({report, every, time} in words), in the form the service keeps; null where a part is not understood. */
@@ -104,6 +111,7 @@ function words(s, n, r = {}) {
     case 'enableUsers': return ['Let ', n('users'), ' sign in'];
     case 'disableUsers': return ['Stop ', n('users'), ' from signing in'];
     case 'cameraReport': return ['Download the camera report'];
+    case 'checkHealth': return [HEALTH[lower(s.which).trim()]?.[0] || `Check “${s.which}”`];
     case 'setFrameRate': return ['Set the frame rate of ', n('cameras'), ` to ${s.fps} frames a second`];
     case 'renameCameras': return ['Rename ', n('cameras'), ` as “${s.pattern}”`];
     case 'createRole': return ['Make the role ', h('b', null, s.role), RIGHTS[lower(s.rights)] ? ` with the rights “${lower(s.rights)}”` : ''];
@@ -279,6 +287,7 @@ async function run(r, made = new Map()) {
       if (left) toast(left, { kind: 'warn' });
       return;
     }
+    case 'checkHealth': return health(r, lower(s.which).trim());
     case 'setFrameRate': for (const { c, body } of r.bodies) await put(`cameras/${encodeURIComponent(c.id)}/settings`, body); return;
     case 'renameCameras': for (const { c, to } of r.names) if (to !== c.name) await put(`cameras/${encodeURIComponent(c.id)}`, { name: to }); return;
     case 'scheduleReport': {
@@ -295,6 +304,28 @@ async function run(r, made = new Map()) {
     default: throw new Error(`The assistant asked for “${s.action}”, which this page does not know.`);
   }
 }
+/** Answers a question about how the system is, out of the system status as this user may see it: the answer is the step's
+ *  note, the names its list (`r.items`). Reads only. */
+async function health(r, which) {
+  const about = HEALTH[which];
+  if (!about) throw new Error(`The assistant asked about “${r.step.which}”, which this page cannot answer.`);
+  let system = await get('status/system');
+  if (!system.ready) system = await post('status/refresh');
+  if (about[1]) {
+    const found = await get(`status/devices?state=${about[1]}&take=200`);
+    r.items = found.rows.map((c) => (c.reason ? `${c.name}: ${c.reason}` : c.name));
+    return found.total ? plural(found.total, 'camera') : 'None';
+  }
+  if (which === 'storage') {
+    const bad = system.recorders.flatMap((x) => x.storages.filter((st) => st.level !== 'ok').map((st) => `${x.name} / ${st.name}: ${st.available ? `${st.percent} % full` : 'not available'}`));
+    r.items = bad;
+    return bad.length ? plural(bad.length, 'storage') : 'None';
+  }
+  const down = system.recorders.filter((x) => !x.ok);
+  r.items = down.map((x) => (x.error ? `${x.name}: ${x.error}` : x.name));
+  return down.length ? plural(down.length, 'recording server') : 'None';
+}
+
 const roleId = (r, made) => { const x = one(r, 'role'); const id = x.making ? made.get(lower(x.name)) : x.id; if (!id) throw new Error(`The role “${x.name}” was not made.`); return id; };
 
 /** Opens the assistant; with `text` the question goes out at once. */
@@ -363,8 +394,15 @@ export function askAssistant(text = '') {
     paint();
     // A plan that only shows something is done at once: nothing in it changes anything.
     if (plan.every((r) => SHOWS.has(r.step.action) && ready(r))) {
-      for (const r of plan) await run(r);
-      d.close();
+      for (const r of plan) {
+        const note = await run(r).catch((e) => { fail(e.message); return null; });
+        if (r.step.action === 'checkHealth' && typeof note === 'string') { r.note = note; r.done = true; }
+      }
+      // An answer stays in the dialog; the rest has been shown elsewhere.
+      if (!plan.some((r) => r.step.action === 'checkHealth')) { d.close(); return; }
+      paint();
+      plan = null;
+      act.textContent = 'Ask';
       return;
     }
     act.textContent = plan.some((r) => !SHOWS.has(r.step.action)) ? `Run ${plural(plan.length, 'step')}` : 'Show';
@@ -380,7 +418,8 @@ export function askAssistant(text = '') {
       };
       const preview = r.step.action === 'renameCameras' && ready(r) ? renamed(picked(r, 'cameras'), r.step.pattern) : [];
       return h('li', { class: `as-step${r.done ? ' done' : ''}` }, h('span', null, words(r.step, name, r)), r.done ? said('done', r.note || 'Done', 'on') : null,
-        preview.length ? h('ul', { class: 'as-preview' }, preview.slice(0, 10).map((x) => h('li', null, `${x.c.name} → ${x.to}`)), preview.length > 10 ? h('li', null, `and ${preview.length - 10} more`) : null) : null);
+        preview.length ? h('ul', { class: 'as-preview' }, preview.slice(0, 10).map((x) => h('li', null, `${x.c.name} → ${x.to}`)), preview.length > 10 ? h('li', null, `and ${preview.length - 10} more`) : null) : null,
+        r.items?.length ? h('ul', { class: 'as-preview' }, r.items.slice(0, ANSWERS_AT_MOST).map((x) => h('li', null, x)), r.items.length > ANSWERS_AT_MOST ? h('li', null, `and ${r.items.length - ANSWERS_AT_MOST} more`) : null) : null);
     }));
   };
   const runAll = async () => {

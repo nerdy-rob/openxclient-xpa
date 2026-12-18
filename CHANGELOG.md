@@ -9,6 +9,7 @@ short line in plain words (what the user gets, not how).
 
 ### Added
 
+- The assistant answers how the system is: which cameras are offline or not recording, which storages are nearly full, which recording servers are not connected. It can schedule the new reports too.
 - Saved alarm filters: a state and a search of the alarm list under a name, put back with one press.
 - Camera clocks: cameras whose pictures carry a time more than 5 seconds off, as a report.
 - The naming check: camera names against a pattern such as CAM-###-*, and names two cameras share, as a report.

@@ -83,7 +83,8 @@ const ACTIONS: &[Action] = &[
     ("setFrameRate", &[("cameras", Many), ("fps", Text)], "set the frame rate of the cameras' video streams, in frames a second"),
     ("renameCameras", &[("cameras", Many), ("pattern", Text)], "rename several cameras by a pattern, in which {name} is the old name and {n} counts from 1"),
     ("createRole", &[("role", One), ("rights", Text)], "make a new role with the rights live, archive, export or none"),
-    ("scheduleReport", &[("report", Text), ("every", Text), ("time", Text), ("folder", Text)], "write a report on a schedule: report is users, cameraPermissions, cameraPermissionsAll or cameras; every is day, week on Monday (or another weekday) or month on day 1 (1 to 28); time is HH:MM; folder is a folder on a drive of this computer, or current"),
+    ("checkHealth", &[("which", Text)], "answer how the system is: which is offline (cameras offline), problems (cameras with any problem), notRecording (online cameras not recording now), recordingOff (cameras whose recording is switched off), storage (storages nearly full or not available) or servers (recording servers not connected)"),
+    ("scheduleReport", &[("report", Text), ("every", Text), ("time", Text), ("folder", Text)], "write a report on a schedule: report is users, cameraPermissions, cameraPermissionsAll, cameras, storage, recorders, disabled, counts, alarms, retention, security, models, naming or clocks; every is day, week on Monday (or another weekday) or month on day 1 (1 to 28); time is HH:MM; folder is a folder on a drive of this computer, or current"),
 ];
 
 enum Stage {

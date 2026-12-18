@@ -32,10 +32,13 @@ whether the question waits for others or is being answered. Closing the dialog c
 - add users to a role and take them out,
 - let basic users sign in, or stop them,
 - download the camera report,
+- answer how the system is: which cameras are offline, have a problem, are online but not recording now, or have
+  recording switched off; which storages are nearly full or not available; which recording servers are not connected
+  ("which cameras are offline?"). The answer stays in the dialog, with up to ten names,
 - set the frame rate of cameras,
 - rename several cameras by a pattern, in which `{name}` is the old name and `{n}` counts from 1,
 - make a role for live view, playback or export,
-- schedule a [report](../../guide/reports/) (administrators): which report, every day, week or month, the time and the
+- schedule a [report](../../guide/reports/), the health reports too (administrators): which report, every day, week or month, the time and the
   folder are shown before **Run**.
 
 What it cannot do, it says in one sentence. A plan that only shows something runs at once.
