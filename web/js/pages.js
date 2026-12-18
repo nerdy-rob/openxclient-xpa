@@ -480,17 +480,24 @@ export function reportsPage(main, { chrome }) {
     listed = rows;
     clearTimeout(timer);
     running = r.running;
-    if (r.running && main.isConnected) timer = setTimeout(follow, 700);
+    if (main.isConnected) timer = setTimeout(follow, r.running ? 700 : QUIET);
   };
   const load = async () => paint(await get('reports'));
-  // While a report is written the page follows it; a reading that fails is tried again, and said once.
+  // While a report is written the page follows it; a reading that fails is tried again, and said once. Otherwise it reads
+  // again every 20 s while in sight and no dialog is open: a scheduled report or the assistant may have changed the list.
+  const QUIET = 20000;
   let running = false;
   let failedSaid = false;
-  const follow = () => load().then(() => { failedSaid = false; }, (e) => {
-    if (!failedSaid) { failedSaid = true; toast(e.message, { kind: 'bad' }); }
+  const follow = () => {
     clearTimeout(timer);
-    if (running && main.isConnected) timer = setTimeout(follow, 3000);
-  });
+    if (!main.isConnected) return;
+    if (!running && (document.hidden || document.querySelector('dialog[open]'))) { timer = setTimeout(follow, QUIET); return; }
+    load().then(() => { failedSaid = false; }, (e) => {
+      if (!failedSaid) { failedSaid = true; toast(e.message, { kind: 'bad' }); }
+      clearTimeout(timer);
+      if (main.isConnected) timer = setTimeout(follow, running ? 3000 : QUIET);
+    });
+  };
   const body = (list) => ({ schedules: list, keepDays: Number(keep.value) || 365, folder: folderNow });
   const save = () => own && run(async () => paint(await put('reports/settings', body(kept))), 'Report settings saved');
   // A refusal puts the switch back: the rows are drawn again from what the service has.

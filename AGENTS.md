@@ -1087,7 +1087,7 @@ Rules and alarm definitions in detail:
   words, the next time and a switch; Add, and a press, Enter or the menu's Change… open its dialog of report, every
   day, week or month, the day and the time; Delete asks first), "Keep reports for" under it, then the cards Folder
   and Camera permissions (a folder that cannot be written says so on its card, no banner) and the reports under the day they were written ("Today",
-  "Yesterday", weekday and date), each row with its time and downloads; Delete on a row asks first.
+  "Yesterday", weekday and date), each row with its time and downloads; Delete on a row asks first. The page reads again every 20 s while it is in sight and no dialog is open (a scheduled report or the assistant changes it).
 - The layout editor has the steppers Columns and Rows and the board; no row of ready layouts (owner's
   decision).
 - **One picker** (`picker.js`): everything chosen from a list (users, devices, groups, links of rules and
