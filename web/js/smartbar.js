@@ -26,10 +26,6 @@ const GRID = svg('M3,11H11V3H3M3,21H11V13H3M13,21H21V13H13M13,3V11H21V3');
 const SHARED = svg('M16,13C15.71,13 15.38,13 15.03,13.05C16.19,13.89 17,15 17,16.5V19H23V16.5C23,14.17 18.33,13 16,13M8,13C5.67,13 1,14.17 1,16.5V19H15V16.5C15,14.17 10.33,13 8,13M8,11A3,3 0 0,0 11,8A3,3 0 0,0 8,5A3,3 0 0,0 5,8A3,3 0 0,0 8,11M16,11A3,3 0 0,0 19,8A3,3 0 0,0 16,5A3,3 0 0,0 13,8A3,3 0 0,0 16,11Z');
 const FULL = svg('M5,5H10V7H7V10H5V5M14,5H19V10H17V7H14V5M17,14H19V19H14V17H17V14M10,17V19H5V14H7V17H10Z');
 const CHAT = svg('M20,2H4A2,2 0 0,0 2,4V22L6,18H20A2,2 0 0,0 22,16V4A2,2 0 0,0 20,2Z');
-// XProtect Assistant serves its page here and only to its own computer (its HOST setting is 127.0.0.1), so the
-// command is offered only to a page opened on the computer of the service, where both are meant to run.
-const ASSISTANT = 'http://127.0.0.1:8000/';
-const onThisComputer = () => ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname);
 
 // The kinds, in the order they come when nothing else decides, each with its heading.
 const KINDS = {
@@ -181,7 +177,6 @@ function commands() {
     theme() === 'light' ? cmd('Dark theme', ic('moon'), () => setTheme('dark'), 'colours') : cmd('Light theme', ic('sun'), () => setTheme('light'), 'colours'),
     full ? cmd('Leave full screen', FULL, () => document.exitFullscreen?.().catch(() => {}), 'fullscreen') : cmd('Full screen', FULL, () => document.documentElement.requestFullscreen?.().catch(() => toast('The browser did not allow full screen.', { kind: 'bad' })), 'fullscreen'),
     S.assistant ? cmd('Ask the assistant…', CHAT, () => askAssistant(), 'ai question plan chat') : null,
-    onThisComputer() ? cmd('Assistant', CHAT, () => window.open(ASSISTANT, '_blank', 'noopener'), 'xprotect assistant ai ask chat') : null,
     S.docs ? cmd('Documentation', ic('help'), () => window.open('docs/index.html', '_blank', 'noopener'), 'help manual') : null,
     cmd(`Sign out ${S.user || ''}`.trim(), ic('logout'), () => shell.signOut(), 'log out leave'),
   ].filter(Boolean);

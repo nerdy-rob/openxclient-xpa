@@ -58,7 +58,6 @@ folders of a group or view).
 | **Client Settings** | The [Client Settings](../../viewing/views/#client-settings), in the Viewing mode |
 | **Light theme**, **Dark theme** | The other theme |
 | **Full screen**, **Leave full screen** | The whole screen for OpenXClient |
-| **Assistant** | XProtect Assistant (`http://127.0.0.1:8000`) in a new tab, when OpenXClient is opened on its own computer (`localhost`) and XProtect Assistant runs there too |
 | **Ask the assistant…**, **Ask the assistant: “…”** | The [assistant](../assistant/), when an administrator set it up; the second asks what you typed |
 | **Documentation** | This documentation, when the service carries it |
 | **Sign out** | As in the menu of the corner |

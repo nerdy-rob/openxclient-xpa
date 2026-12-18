@@ -7,6 +7,10 @@ short line in plain words (what the user gets, not how).
 
 ## [Unreleased]
 
+### Removed
+
+- The smart bar command Assistant, which opened the separate XProtect Assistant app; "Ask the assistant…" stays.
+
 ## [0.2.1-beta.1] - 2026-12-18
 
 A beta of the fork with the assistant ("OpenXClient Assistant beta v0.1"), for testing with a small audience: try it on a test system, not on a production one. The zip OpenXClient-Assistant-…-win-x64.zip carries the round 6 model.

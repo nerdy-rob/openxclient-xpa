@@ -1318,8 +1318,7 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   text"). Escape forgets the chosen, then the chip, then closes; its key again or a press beside closes.
 - Commands: the other mode, Live / Archive and "Go to a time…" (of what the hash shows), Alarms
   (`#viewing/alarms`), Client Settings (Viewing mode only), Light / Dark theme, Full screen,
-  Assistant (only when the page's host is `localhost`, `127.0.0.1` or `[::1]`: opens XProtect Assistant at
-  `http://127.0.0.1:8000/` in a new tab, `noopener`; the page does not ask whether it runs), "Ask the assistant…"
+  "Ask the assistant…"
   and, for what is typed, a row "Ask the assistant: “…”" (both only while it is set up, `S.assistant`; they open the
   assistant's dialog, which changes nothing without its own Run), Documentation (when built in), Sign out.
   **Nothing that deletes or changes Milestone.**
@@ -3199,7 +3198,7 @@ hardware to another recording server and of hot standby.
 | The smart bar offers what the page shows the user already and has no route of its own | Rights stay where they are decided (the service's filtered reads and the tree); nothing new to guard. |
 | The smart bar never deletes or changes anything | A palette is pressed fast; what cannot be undone keeps its own dialog. |
 | The assistant is a plan of OpenXClient actions from a helper on the computer of the service (llama.cpp, OpenAI chat API), run by the page through its own routes after the user's Run (owner's decision, 2026-12-17) | The helper never acts and holds no login: every step is a route with its checks and its Activity entry, under the user's own login, so the assistant adds no right. Its address is this computer only, since the question goes to it in plain words. A processor takes minutes for an answer, so a question is a job the helper answers one at a time. |
-| The smart bar command Assistant opens XProtect Assistant (a separate app) in a new tab, offered only to a page opened on `localhost` (owner's decision, 2026-12-17) | XProtect Assistant serves its page to its own computer only, so the link works only in a browser there; the content security policy keeps the page from asking whether it runs, and the link needs no route. |
+| No smart bar link to XProtect Assistant, the separate app (owner's decision, 2026-12-18) | The built-in assistant does its work inside OpenXClient; two commands named Assistant confused testers. |
 | A change of an XProtect view other than its name makes it anew: new one first, under a name of its time, then the old one deleted, then the name | Owner's decision (`ApplyViewToView` is untried); a group takes no name twice, and a view that is never missing is worth a moment of two. |
 | Archive for everyone with Playback permission | Same rule as Milestone's own clients; time limits not enforced in v1. |
 | The Archive timeline has a row per camera, read with one request for the whole view | Where each camera has recordings is seen at a glance; per-camera requests would multiply with every drag. |
