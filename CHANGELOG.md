@@ -15,6 +15,8 @@ short line in plain words (what the user gets, not how).
 ### Changed
 
 - The assistant takes "All non administrators" and "All non-admins" as it takes "All non-administrators", refuses a rename to the name a camera has, and shows "Run the rest" only once a step has run.
+- The assistant's model is the one of round 7: it schedules reports and gets more questions right (61 of 68 in the fixed test, against 54 of round 6).
+- The Reports page shows a report written by a schedule or a schedule the assistant added without a reload.
 
 ### Removed
 

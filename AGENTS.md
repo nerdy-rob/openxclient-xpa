@@ -1382,7 +1382,7 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   assistant helper" that runs llama-server as LOCAL SERVICE on 127.0.0.1 at every start; then it waits for `/health`.
   `-Remove` takes task and folder away. Without `-Msi` it takes the one `OpenXClient-*-win-x64.msi` beside it. The first setup and the address under Connection › Assistant stay for a person.
 - A release of a `v*` tag carries `OpenXClient-Assistant-<version>-win-x64.zip` (`release.yml`, job `assistant`): the MSI, the model of the
-  release `model-round6` of the training repository `<owner>/openxclient-assistant-training` (its `round6.gguf`, put in as `openxclient-assistant-Q4_K_M.gguf` and checked by its SHA-256; the secret `MODEL_TOKEN`
+  release `model-round7` of the training repository `<owner>/openxclient-assistant-training` (its `round7.gguf`, put in as `openxclient-assistant-Q4_K_M.gguf` and checked by its SHA-256; the secret `MODEL_TOKEN`
   reads it while that repository is private), `install-assistant.ps1` and `install-assistant.cmd` as `Install.cmd`, stored, not compressed.
 - Lines: "assistant asked id chars waiting", "assistant answered id steps ms", "assistant did not answer id ms said",
   "assistant cancelled id"; the question's words are never written. Reading a job is polled (DEBUG).
