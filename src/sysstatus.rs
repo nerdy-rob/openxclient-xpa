@@ -1443,7 +1443,7 @@ mod tests {
         // Two cameras of the first hardware (one of them offline), the hardware and its recording server; not the one that is off.
         let seen = Visible { cameras: set(&[C1, C2]), live: set(&[C1]), hardware: set(&[H1]), recorders: set(&[R1]), ..Default::default() };
         let part = status.system(Some(&seen));
-        assert_eq!(part["counts"], json!({ "recorders": 1, "recordersOk": 1, "cameras": 2, "online": 1, "offline": 1, "unlicensed": 0, "disabled": 0, "unknown": 0, "recording": 1, "storageAlerts": 1 }));
+        assert_eq!(part["counts"], json!({ "recorders": 1, "recordersOk": 1, "cameras": 2, "online": 1, "offline": 1, "unlicensed": 0, "disabled": 0, "unknown": 0, "recording": 1, "notRecording": 0, "recordingOff": 0, "storageAlerts": 1 }));
         assert_eq!(part["recorders"].as_array().unwrap().iter().map(|r| (r["name"].as_str().unwrap(), r["cameras"].as_u64().unwrap())).collect::<Vec<_>>(), [("Rec one", 2)]);
         let names = |v: &Value| v["rows"].as_array().unwrap().iter().map(|r| r["name"].as_str().unwrap().to_string()).collect::<Vec<_>>();
         let rows = status.devices(&ask(&[]).unwrap(), Some(&seen));
@@ -1482,7 +1482,7 @@ mod tests {
         assert!(status.hardware_one("nobody").is_none());
 
         let all = status.system(None);
-        assert_eq!(all["counts"], json!({ "recorders": 2, "recordersOk": 1, "cameras": 7, "online": 1, "offline": 1, "unlicensed": 0, "disabled": 2, "unknown": 3, "recording": 1, "storageAlerts": 1 }));
+        assert_eq!(all["counts"], json!({ "recorders": 2, "recordersOk": 1, "cameras": 7, "online": 1, "offline": 1, "unlicensed": 0, "disabled": 2, "unknown": 3, "recording": 1, "notRecording": 0, "recordingOff": 0, "storageAlerts": 1 }));
         assert_eq!(all["sources"], json!({ "inventory": { "ok": true, "at": all["sources"]["inventory"]["at"], "error": null }, "token": { "ok": true, "error": null } }));
         let one = &all["recorders"][1];
         assert_eq!((&one["name"], &one["ok"], &one["attach"], &one["connection"], &one["error"]), (&json!("Rec one"), &json!(true), &json!("Attached"), &json!("Connected"), &Value::Null));
@@ -1599,7 +1599,7 @@ mod tests {
         let all = status.system(None);
         assert_eq!(all["sources"]["inventory"]["error"], Value::Null, "{all}");
         assert_eq!(all["sources"]["token"], json!({ "ok": true, "error": null }));
-        assert_eq!(all["counts"], json!({ "recorders": 2, "recordersOk": 1, "cameras": 7, "online": 1, "offline": 1, "unlicensed": 0, "disabled": 2, "unknown": 3, "recording": 1, "storageAlerts": 1 }), "{all}");
+        assert_eq!(all["counts"], json!({ "recorders": 2, "recordersOk": 1, "cameras": 7, "online": 1, "offline": 1, "unlicensed": 0, "disabled": 2, "unknown": 3, "recording": 1, "notRecording": 0, "recordingOff": 0, "storageAlerts": 1 }), "{all}");
         let (gone, one) = (&all["recorders"][0], &all["recorders"][1]);
         assert_eq!((&one["id"], &one["ok"], &one["attach"], &one["connection"], &one["error"], &one["uri"]), (&json!(R1), &json!(true), &json!("Attached"), &json!("Connected"), &Value::Null, &json!(format!("{base}/"))));
         assert_eq!((&one["cameras"], &one["camerasOnline"], &one["camerasOffline"], &one["bytesPerSecond"]), (&json!(4), &json!(1), &json!(1), &json!(868_400)));
