@@ -1609,8 +1609,8 @@ mod tests {
         let at = |d: u32, h: u32| chrono::NaiveDate::from_ymd_opt(2026, 12, d).unwrap().and_hms_opt(h, 0, 0).unwrap();
         let weekly = Schedule { id: "w".into(), report: "cameras".into(), every: "week".into(), day: 4, time: "06:00".into(), enabled: true };
         assert!(due(at(10, 6), &weekly, Some("2026-12-03")) && !due(at(10, 5), &weekly, Some("2026-12-03")) && !due(at(10, 7), &weekly, Some("2026-12-10")));
-        // Missed on Thursday, written on Monday; not on the next Thursday's eve.
-        assert!(due(at(14, 9), &weekly, Some("2026-12-03")) && !due(at(16, 9), &weekly, Some("2026-12-03")));
+        // Missed on Thursday: owed until it is written, up to the next Thursday; once written, not again.
+        assert!(due(at(14, 9), &weekly, Some("2026-12-03")) && due(at(17, 5), &weekly, Some("2026-12-03")) && !due(at(16, 9), &weekly, Some("2026-12-10")));
         assert_eq!(weekly.next_after(at(10, 6)), Some(at(17, 6)));
         let monthly = Schedule { every: "month".into(), day: 1, report: "users".into(), ..weekly.clone() };
         assert_eq!(monthly.last_due(at(10, 6)), Some(at(1, 6)));
