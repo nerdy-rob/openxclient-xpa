@@ -140,7 +140,7 @@ pub(super) fn camera_report(rows: &[(crate::sysstatus::DeviceRow, String)]) -> V
     format!("\u{feff}{}", support::csv(&all)).into_bytes()
 }
 
-const CAMERA_HEAD: [&str; 15] = ["Camera", "Enabled", "State", "Why", "Recording", "Recording server", "Hardware", "Model", "Address", "Resolution", "Frames a second", "Frames a second asked", "Codec", "Kbit/s", "Recordings (MB)"];
+const CAMERA_HEAD: [&str; 16] = ["Camera", "Enabled", "State", "Why", "Recording", "Recording switched on", "Recording server", "Hardware", "Model", "Address", "Resolution", "Frames a second", "Frames a second asked", "Codec", "Kbit/s", "Recordings (MB)"];
 
 fn camera_row((r, model): (crate::sysstatus::DeviceRow, String)) -> Vec<String> {
     let number = |v: Option<f64>| v.map(|f| format!("{}", (f * 10.0).round() / 10.0)).unwrap_or_default();
@@ -154,6 +154,7 @@ fn camera_row((r, model): (crate::sysstatus::DeviceRow, String)) -> Vec<String> 
         state,
         r.reason,
         if r.recording { "Yes" } else { "No" }.into(),
+        if r.recording_off { "No" } else { "Yes" }.into(),
         r.recorder_name,
         r.hardware_name,
         model,
@@ -214,11 +215,11 @@ mod tests {
     fn the_camera_report_has_a_cell_for_every_heading_and_says_what_is_not_known_with_nothing() {
         use crate::sysstatus::{CamState, DeviceRow};
         let r = DeviceRow { id: "1".into(), name: "=Gate".into(), recorder_id: String::new(), recorder_name: "Rec".into(), hardware_id: String::new(), hardware_name: "Axis".into(), address: "http://192.0.2.10".into(),
-            enabled: true, state: CamState::Online, reason: String::new(), recording: false, motion: false, overflow: false, db_repair: false, width: Some(1920), height: Some(1080), codec: Some("H.264".into()),
+            enabled: true, state: CamState::Online, reason: String::new(), recording: false, recording_off: true, motion: false, overflow: false, db_repair: false, width: Some(1920), height: Some(1080), codec: Some("H.264".into()),
             fps: Some(14.96), fps_requested: None, bytes_per_second: Some(500_000), used_bytes: Some(3 * 1_048_576), at: None };
         let row = camera_row((r, "P3245".into()));
         assert_eq!(row.len(), CAMERA_HEAD.len());
-        assert_eq!(row, ["=Gate", "Yes", "Online", "", "No", "Rec", "Axis", "P3245", "http://192.0.2.10", "1920x1080", "15", "", "H.264", "4000", "3"]);
+        assert_eq!(row, ["=Gate", "Yes", "Online", "", "No", "No", "Rec", "Axis", "P3245", "http://192.0.2.10", "1920x1080", "15", "", "H.264", "4000", "3"]);
         // a name that a spreadsheet would take for a formula is written as text (`file` writes every cell)
         assert!(support::csv(&[row]).starts_with("'=Gate,"));
     }

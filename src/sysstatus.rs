@@ -84,6 +84,8 @@ pub struct Camera {
     pub address: String,
     /// False only when the hardware is known and switched off.
     pub hardware_enabled: bool,
+    /// The camera's own switch "Recording" (`recordingEnabled`); true when Milestone does not say.
+    pub recording_enabled: bool,
     /// Empty when the hardware or its recording server is not in the lists.
     pub recorder_id: String,
     pub recorder_name: String,
@@ -124,6 +126,7 @@ pub fn join(recorders: &[Recorder], hardware: &[Value], cameras: &[Value]) -> Ve
                 hardware_name: hw.map(|h| field(h, "name")).unwrap_or_default(),
                 address: hw.map(|h| field(h, "address")).unwrap_or_default(),
                 hardware_enabled: hw.is_none_or(|h| switched_on(h)),
+                recording_enabled: !field(c, "recordingEnabled").eq_ignore_ascii_case("false"),
                 recorder_id: recorder.map(|r| r.id.clone()).unwrap_or_default(),
                 recorder_name: recorder.map(|r| r.name.clone()).unwrap_or_default(),
             }
@@ -286,6 +289,8 @@ pub struct DeviceRow {
     pub state: CamState,
     pub reason: String,
     pub recording: bool,
+    /// The camera is switched on and its own switch "Recording" is off: it never records.
+    pub recording_off: bool,
     pub motion: bool,
     pub overflow: bool,
     pub db_repair: bool,
@@ -442,6 +447,22 @@ pub enum Wanted {
     /// Everything that is not online and not disabled.
     Problem,
     State(CamState),
+    /// Online, and the recording server says it does not record now (normal for a camera that records on motion).
+    NotRecording,
+    /// Switched on, with its own switch "Recording" off.
+    RecordingOff,
+}
+
+impl Wanted {
+    pub fn takes(&self, r: &DeviceRow) -> bool {
+        match self {
+            Wanted::Any => true,
+            Wanted::Problem => r.state.problem(),
+            Wanted::State(s) => r.state == *s,
+            Wanted::NotRecording => r.state == CamState::Online && !r.recording,
+            Wanted::RecordingOff => r.recording_off,
+        }
+    }
 }
 
 /// What `GET /api/status/devices` was asked: `recorder`, `hardware`, `state`, `q`, `page`, `take`, `sort`.
@@ -464,7 +485,9 @@ impl Ask {
         let state = match get("state").map(|s| s.to_lowercase()).as_deref() {
             None | Some("all") => Wanted::Any,
             Some("problem") => Wanted::Problem,
-            Some(name) => Wanted::State(*[CamState::Online, CamState::Offline, CamState::Unlicensed, CamState::Disabled, CamState::Unknown].iter().find(|s| s.name() == name).ok_or("The state must be online, offline, unlicensed, disabled, unknown or problem")?),
+            Some("notrecording") => Wanted::NotRecording,
+            Some("recordingoff") => Wanted::RecordingOff,
+            Some(name) => Wanted::State(*[CamState::Online, CamState::Offline, CamState::Unlicensed, CamState::Disabled, CamState::Unknown].iter().find(|s| s.name() == name).ok_or("The state must be online, offline, unlicensed, disabled, unknown, problem, notrecording or recordingoff")?),
         };
         let by_state = match get("sort") {
             None | Some("name") => false,
@@ -489,11 +512,7 @@ pub fn select(mut rows: Vec<DeviceRow>, ask: &Ask) -> (Vec<DeviceRow>, usize) {
     rows.retain(|r| {
         (ask.recorder.is_empty() || r.recorder_id.to_lowercase() == ask.recorder)
             && (ask.hardware.is_empty() || r.hardware_id.to_lowercase() == ask.hardware)
-            && match &ask.state {
-                Wanted::Any => true,
-                Wanted::Problem => r.state.problem(),
-                Wanted::State(s) => r.state == *s,
-            }
+            && ask.state.takes(r)
             && (ask.q.is_empty() || [&r.name, &r.hardware_name, &r.recorder_name, &r.address].iter().any(|t| t.to_lowercase().contains(&ask.q)))
     });
     let name = |r: &DeviceRow| (natural_key(&r.name), r.id.clone());
@@ -591,6 +610,7 @@ impl Inner {
             state,
             reason: reason.to_string(),
             recording: said.is_some_and(|s| s.recording),
+            recording_off: state != CamState::Disabled && !c.recording_enabled,
             motion: said.is_some_and(|s| s.motion),
             overflow: said.is_some_and(|s| s.overflow),
             db_repair: said.is_some_and(|s| s.db_repair),
@@ -656,6 +676,8 @@ impl Inner {
                 "recorders": recorders.len(), "recordersOk": recorders.iter().filter(|r| r.ok).count(), "cameras": rows.len(),
                 "online": count(CamState::Online), "offline": count(CamState::Offline), "unlicensed": count(CamState::Unlicensed), "disabled": count(CamState::Disabled), "unknown": count(CamState::Unknown),
                 "recording": rows.iter().filter(|r| r.recording).count(),
+                "notRecording": rows.iter().filter(|r| Wanted::NotRecording.takes(r)).count(),
+                "recordingOff": rows.iter().filter(|r| r.recording_off).count(),
                 "storageAlerts": recorders.iter().flat_map(|r| r.storages.iter()).filter(|s| s.level != "ok").count(),
             },
             "problems": problems(self.inventory_error.as_deref(), self.token_error.as_deref(), &recorders),
@@ -1137,7 +1159,7 @@ mod tests {
         let all = join(&recorders, hardware_list().as_array().unwrap(), camera_list().as_array().unwrap());
         assert_eq!(all.iter().map(|c| c.name.as_str()).collect::<Vec<_>>(), ["Cellar", "Door", "gate", "Hall", "Odd", "Roof", "Yard"]);
         let by = |name: &str| all.iter().find(|c| c.name == name).unwrap().clone();
-        assert_eq!(by("Door"), Camera { id: C1.into(), name: "Door".into(), enabled: true, hardware_id: H1.into(), hardware_name: "Axis north".into(), address: "http://192.0.2.11/".into(), hardware_enabled: true, recorder_id: R1.into(), recorder_name: "Rec one".into() });
+        assert_eq!(by("Door"), Camera { id: C1.into(), name: "Door".into(), enabled: true, hardware_id: H1.into(), hardware_name: "Axis north".into(), address: "http://192.0.2.11/".into(), hardware_enabled: true, recording_enabled: true, recorder_id: R1.into(), recorder_name: "Rec one".into() });
         assert!(!by("Hall").enabled && by("Hall").hardware_enabled);
         // Hardware that is switched off, found whatever case the id of its recording server is written in.
         let yard = by("Yard");
@@ -1272,8 +1294,27 @@ mod tests {
         assert_eq!(all.iter().map(|p| (p.kind, p.subject.as_str())).collect::<Vec<_>>(), [("sourceDown", "Token for the recording servers")]);
     }
 
+    #[test]
+    fn a_camera_that_records_on_motion_is_not_recording_now_and_one_with_recording_switched_off_never_does() {
+        let mut quiet = row("Quiet", CamState::Online, "r", "");
+        assert!(Wanted::NotRecording.takes(&quiet) && !Wanted::RecordingOff.takes(&quiet));
+        quiet.recording = true;
+        assert!(!Wanted::NotRecording.takes(&quiet));
+        // Offline is said as offline, not as "not recording".
+        assert!(!Wanted::NotRecording.takes(&row("Gone", CamState::Offline, "r", "")));
+        let mut off = row("Off", CamState::Online, "r", "");
+        off.recording_off = true;
+        assert!(Wanted::RecordingOff.takes(&off));
+        // The switch "Recording" of a camera Milestone leaves out is on; of one it names as off, off.
+        let recorders = [recorder(R1, "Rec one")];
+        let mut cams = camera_list();
+        cams[0]["recordingEnabled"] = json!(false);
+        let all = join(&recorders, hardware_list().as_array().unwrap(), cams.as_array().unwrap());
+        assert!(!all.iter().find(|c| c.name == "gate").unwrap().recording_enabled && all.iter().find(|c| c.name == "Odd").unwrap().recording_enabled);
+    }
+
     fn row(name: &str, state: CamState, recorder: &str, address: &str) -> DeviceRow {
-        DeviceRow { id: format!("id-{name}"), name: name.into(), recorder_id: recorder.into(), recorder_name: format!("Rec {recorder}"), hardware_id: format!("Hw-{}", recorder.to_uppercase()), hardware_name: format!("hw of {name}"), address: address.into(), enabled: state != CamState::Disabled, state, reason: String::new(), recording: false, motion: false, overflow: false, db_repair: false, width: None, height: None, codec: None, fps: None, fps_requested: None, bytes_per_second: None, used_bytes: None, at: None }
+        DeviceRow { id: format!("id-{name}"), name: name.into(), recorder_id: recorder.into(), recorder_name: format!("Rec {recorder}"), hardware_id: format!("Hw-{}", recorder.to_uppercase()), hardware_name: format!("hw of {name}"), address: address.into(), enabled: state != CamState::Disabled, state, reason: String::new(), recording: false, recording_off: false, motion: false, overflow: false, db_repair: false, width: None, height: None, codec: None, fps: None, fps_requested: None, bytes_per_second: None, used_bytes: None, at: None }
     }
 
     fn ask(pairs: &[(&str, &str)]) -> Result<Ask, String> {
@@ -1285,6 +1326,8 @@ mod tests {
         assert_eq!(ask(&[]).unwrap(), Ask { recorder: String::new(), hardware: String::new(), state: Wanted::Any, q: String::new(), page: 0, take: 16, by_state: false });
         assert_eq!(ask(&[("recorder", " R-A "), ("hardware", " H-1 "), ("state", "Offline"), ("q", " Door "), ("page", "2"), ("take", "200"), ("sort", "state")]).unwrap(), Ask { recorder: "r-a".into(), hardware: "h-1".into(), state: Wanted::State(CamState::Offline), q: "door".into(), page: 2, take: 200, by_state: true });
         assert_eq!(ask(&[("state", "problem"), ("q", ""), ("sort", "name")]).unwrap().state, Wanted::Problem);
+        assert_eq!(ask(&[("state", "NotRecording")]).unwrap().state, Wanted::NotRecording);
+        assert_eq!(ask(&[("state", "recordingoff")]).unwrap().state, Wanted::RecordingOff);
         for bad in [("state", "broken"), ("take", "0"), ("take", "201"), ("take", "x"), ("page", "-1"), ("sort", "size")] {
             assert!(ask(&[bad]).is_err(), "{bad:?}");
         }

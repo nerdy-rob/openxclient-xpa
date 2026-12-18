@@ -309,8 +309,8 @@ const card = (title, more, ...kids) => h('section', { class: 'ov-card' },
 const worst = (list) => list.find((x) => x.available === false) || list.filter((x) => x.percent !== null && x.percent !== undefined).sort((a, b) => b.percent - a.percent)[0] || null;
 
 function cameraFigure(c) {
-  const [total, off, gone, bare, unknown] = [c.cameras ?? 0, c.disabled ?? 0, c.offline ?? 0, c.unlicensed ?? 0, c.unknown ?? 0];
-  const wrong = [gone ? `${n(gone)} offline` : null, bare ? `${n(bare)} not licensed` : null].filter(Boolean);
+  const [total, off, gone, bare, unknown, norec] = [c.cameras ?? 0, c.disabled ?? 0, c.offline ?? 0, c.unlicensed ?? 0, c.unknown ?? 0, c.recordingOff ?? 0];
+  const wrong = [gone ? `${n(gone)} offline` : null, bare ? `${n(bare)} not licensed` : null, norec ? `${n(norec)} with recording off` : null].filter(Boolean);
   const note = !total ? 'Milestone lists no cameras' : [...(wrong.length ? wrong : total > off ? ['All online'] : []), `${n(off)} disabled`].join(' · ');
   return figure('cams:', 'cctv', 'Cameras online', n(c.online), `of ${n(total - off)} enabled`,
     shareBar([[c.online ?? 0, 'ok', 'Online'], [gone, 'bad', 'Offline'], [bare, 'warn', 'Not licensed'], [unknown, 'off', 'Unknown']]), !total ? 'idle' : wrong.length ? 'warn' : 'ok', note, note);
@@ -380,7 +380,7 @@ function recorderRows(r) {
   why ? h('tr', { class: 'ov-why', role: 'row' }, cell('', h('span', {}, mark('warn', 'bad'), h('span', {}, why)))) : null];
 }
 
-const STATES = [['', 'All'], ['online', 'Online'], ['offline', 'Offline'], ['unlicensed', 'Not licensed'], ['disabled', 'Disabled']];
+const STATES = [['', 'All'], ['online', 'Online'], ['offline', 'Offline'], ['unlicensed', 'Not licensed'], ['disabled', 'Disabled'], ['notrecording', 'Not recording now'], ['recordingoff', 'Recording off']];
 
 export function statusPage(main, { chrome, options }) {
   const notes = h('div', { class: 'status-box' });
@@ -452,6 +452,10 @@ export function statusPage(main, { chrome, options }) {
     const recorders = s.recorders || [];
     const parts = [['online', 'Online', 'ok', 'check'], ['offline', 'Offline', 'bad', 'cameraoff'], ['unlicensed', 'Not licensed', 'warn', 'lock'], ['disabled', 'Disabled', 'off', 'pause'], ['unknown', 'Unknown', 'off', 'info']]
       .map(([key, label, tone, icon]) => ({ key, label, tone, icon, n: c[key] ?? 0 })).filter((x) => x.n || x.key !== 'unknown');
+    // Not states of their own, so not in the bar: an online camera that records on motion is not recording most of the time,
+    // and one whose switch "Recording" is off never records (a warning).
+    const recording = [['notrecording', 'Online, not recording now', 'idle', 'info', c.notRecording ?? 0], ['recordingoff', 'Recording switched off', 'warn', 'warn', c.recordingOff ?? 0]]
+      .filter((x) => x[4]).map(([key, label, tone, icon, count]) => ({ key, label, tone, icon, n: count }));
     // Users, roles and work schedules are for administrators: the others get the two cards of the system side by side.
     const people = S.admin ? options?.people?.() || null : null;
     const next = h('div', { class: `ov${people ? '' : ' solo'}` },
@@ -464,7 +468,7 @@ export function statusPage(main, { chrome, options }) {
               h('tbody', { role: 'rowgroup' }, recorders.map(recorderRows))) : h('div', { class: 'ov-calm' }, mark('info', 'idle'), 'Milestone lists no recording servers.')),
           card('Cameras', ['go:dev:cameras', 'All cameras'],
             h('div', { class: 'ov-split' }, shareBar(parts.map((x) => [x.n, x.tone, x.label]))),
-            h('div', { class: 'ov-legend' }, parts.map((x) => h('button', { class: 'ov-key', type: 'button', dataset: { act: `cams:${x.key}` } }, h('span', {}, mark(x.icon, x.tone), x.label), h('b', {}, n(x.n))))))),
+            h('div', { class: 'ov-legend' }, [...parts, ...recording].map((x) => h('button', { class: 'ov-key', type: 'button', dataset: { act: `cams:${x.key}` } }, h('span', {}, mark(x.icon, x.tone), x.label), h('b', {}, n(x.n))))))),
         people ? h('div', { class: 'ov-stack ov-side' },
           card('Users and roles', null, h('div', { class: 'ov-rows' },
             line('go:users:basic', null, 'Users', n(people.users)), line('go:roles', null, 'Roles', n(people.roles)), line('go:groups', null, 'User groups', n(people.groups)),

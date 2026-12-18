@@ -7,6 +7,10 @@ short line in plain words (what the user gets, not how).
 
 ## [Unreleased]
 
+### Added
+
+- The Overview names cameras that are online but not recording now, and cameras whose recording is switched off; the camera report has a column for it.
+
 ## [0.2.1-beta.2] - 2026-12-18
 
 The second beta of the fork with the assistant ("OpenXClient Assistant beta v0.2"), for testing with a small audience: try it on a test system, not on a production one. The zip OpenXClient-Assistant-…-win-x64.zip carries the round 7 model.
