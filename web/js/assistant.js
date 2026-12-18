@@ -7,7 +7,7 @@
 //   askAssistant(text)   opens the dialog; with text the question is asked at once
 import { h, toast, plural, byNameOf } from './util.js';
 import { get, post, put, del, download } from './api.js';
-import { S, reloadAll, isAdminUser } from './state.js';
+import { S, reloadAll, isAdminUser, isAdminRole } from './state.js';
 import { go, view } from './nav.js';
 import { allNodes } from './tree.js';
 import { said } from './ui.js';
@@ -184,6 +184,13 @@ async function prepare(r, plan) {
       const twice = names.find((x) => seen.has(lower(x.to)) || !seen.add(lower(x.to)));
       if (twice) throw new Error(`Two cameras would be called “${twice.to}”.`);
       r.names = names;
+      return;
+    }
+    case 'addToRole': {
+      // Who becomes an administrator is decided on the role's page, never by a sentence (a model once planned it).
+      const x = one(r, 'role');
+      const role = !x.making && (S.data.roles || []).find((y) => y.id === x.id);
+      if (role && isAdminRole(role)) throw new Error(`The assistant does not add users to the administrator role “${role.name}”; do it on the role's page.`);
       return;
     }
     case 'createRole': {
