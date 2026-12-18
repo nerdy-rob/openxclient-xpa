@@ -1,16 +1,18 @@
-//! The daily report: every role with its users, and for every user whether it is activated or
-//! disabled in Milestone. As a PDF and as an Excel file, written once a day at a set time (or at
-//! once from the page, where it can also be cancelled), kept for at most a year.
-//! And, from the page only, the camera permissions: which role can do what on which camera, as
-//! a PDF and as a CSV file.
+//! Reports: every role with its users, and for every user whether it is activated or disabled in
+//! Milestone (a PDF and an Excel file); the camera permissions, which role can do what on which
+//! camera (a PDF and a CSV file); and the camera report, every camera as the system status knows
+//! it (a CSV file). Written by schedules (every day, week or month at a set time) or at once from
+//! the page, where a run can also be cancelled; kept for at most a year.
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::future::Future;
+use std::pin::Pin;
 use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant, SystemTime};
 
-use chrono::{Local, NaiveDateTime, NaiveTime};
+use chrono::{Datelike, Local, NaiveDate, NaiveDateTime, NaiveTime};
 use rust_xlsxwriter::{Format, Workbook, XlsxError};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
@@ -26,30 +28,141 @@ const OLD_PREFIX: &str = "camera-permissions-";
 /// A file with the plain prefix above is from before the name said so.
 const ENABLED_PREFIX: &str = "camera-permissions-enabled-";
 const ALL_PREFIX: &str = "camera-permissions-all-";
+/// The camera report (CSV), as `GET /api/status/cameras/csv` hands it out.
+const STATUS_PREFIX: &str = "camera-report-";
 /// What a kept report is about, by the prefix of its file, in the order they are tried.
-const PREFIXES: [(&str, &str); 4] = [(PREFIX, "users"), (ENABLED_PREFIX, "enabled"), (ALL_PREFIX, "all"), (OLD_PREFIX, "cameras")];
+const PREFIXES: [(&str, &str); 5] = [(PREFIX, "users"), (ENABLED_PREFIX, "enabled"), (ALL_PREFIX, "all"), (OLD_PREFIX, "cameras"), (STATUS_PREFIX, "status")];
+/// The reports a schedule writes, by the word of its `report`, with their names.
+pub const SCHEDULED: [(&str, &str); 4] = [("users", "Roles and users"), ("cameraPermissions", "Camera permissions"), ("cameraPermissionsAll", "Camera permissions with disabled cameras"), ("cameras", "Camera report")];
+pub const SCHEDULES_AT_MOST: usize = 20;
+const WEEKDAYS: [&str; 7] = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+/// How the camera report is read: the system status lives beside the reports, not in them.
+pub type CameraSource = Box<dyn Fn() -> Pin<Box<dyn Future<Output = Vec<u8>> + Send>> + Send + Sync>;
 const CANCELLED: &str = "The report was cancelled";
 
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", default)]
 pub struct ReportSettings {
+    /// The one daily report of roles and users of a version before schedules, and its time
+    /// "HH:MM": read once into `schedules`, never written again.
+    #[serde(skip_serializing)]
     pub enabled: bool,
-    /// Time of day, "HH:MM".
+    #[serde(skip_serializing)]
     pub time: String,
     pub keep_days: u32,
-    /// Where the files go. Empty: the service's own folder.
+    /// Where the files go, for every report. Empty: the service's own folder.
     pub folder: String,
+    /// None only in settings of a version before schedules.
+    pub schedules: Option<Vec<Schedule>>,
 }
 
 impl Default for ReportSettings {
     fn default() -> Self {
-        ReportSettings { enabled: true, time: "06:00".into(), keep_days: MAX_KEEP_DAYS, folder: String::new() }
+        ReportSettings { enabled: true, time: "06:00".into(), keep_days: MAX_KEEP_DAYS, folder: String::new(), schedules: None }
     }
 }
 
 impl ReportSettings {
-    pub fn time_of_day(&self) -> Option<NaiveTime> {
-        NaiveTime::parse_from_str(&self.time, "%H:%M").ok()
+    /// Settings of a version before schedules as the one schedule they meant (id "daily").
+    fn with_schedules(mut self) -> Self {
+        if self.schedules.is_none() {
+            let time = if clock(&self.time).is_some() { self.time.clone() } else { "06:00".into() };
+            self.schedules = Some(vec![Schedule { id: "daily".into(), report: "users".into(), every: "day".into(), day: 0, time, enabled: self.enabled }]);
+        }
+        self
+    }
+
+    pub fn schedules(&self) -> &[Schedule] {
+        self.schedules.as_deref().unwrap_or(&[])
+    }
+}
+
+fn clock(time: &str) -> Option<NaiveTime> {
+    NaiveTime::parse_from_str(time.trim(), "%H:%M").ok()
+}
+
+/// One report written every day, week or month at a time of day.
+#[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Schedule {
+    /// Made by the service when empty.
+    #[serde(default)]
+    pub id: String,
+    /// A word of `SCHEDULED`.
+    pub report: String,
+    /// "day", "week" or "month".
+    pub every: String,
+    /// The day of a week (1 Monday to 7 Sunday) or of a month (1 to 28: every month has it); 0 for every day.
+    #[serde(default)]
+    pub day: u32,
+    /// "HH:MM".
+    pub time: String,
+    #[serde(default = "on")]
+    pub enabled: bool,
+}
+
+fn on() -> bool {
+    true
+}
+
+impl Schedule {
+    /// What it writes; None for a word that is not known.
+    pub fn what(&self) -> Option<What> {
+        Some(match self.report.as_str() {
+            "users" => What::Users,
+            "cameraPermissions" => What::Cameras { disabled: false },
+            "cameraPermissionsAll" => What::Cameras { disabled: true },
+            "cameras" => What::CameraReport,
+            _ => return None,
+        })
+    }
+
+    pub fn name(&self) -> &'static str {
+        SCHEDULED.iter().find(|(word, _)| *word == self.report).map_or("Report", |(_, name)| name)
+    }
+
+    /// The schedule in words, for Activity and the log: "Camera report every Monday at 06:00".
+    pub fn words(&self) -> String {
+        let when = match self.every.as_str() {
+            "week" => format!("every {}", WEEKDAYS.get((self.day as usize).wrapping_sub(1)).unwrap_or(&"week")),
+            "month" => format!("every month on day {}", self.day),
+            _ => "every day".into(),
+        };
+        format!("{} {when} at {}{}", self.name(), self.time, if self.enabled { "" } else { " (off)" })
+    }
+
+    /// Whether it can be kept, else the sentence.
+    fn check(&self) -> Result<(), String> {
+        self.what().ok_or("This kind of report cannot be scheduled.")?;
+        clock(&self.time).ok_or("The time must be like 06:00")?;
+        match self.every.as_str() {
+            "day" => Ok(()),
+            "week" if (1..=7).contains(&self.day) => Ok(()),
+            "week" => Err("Choose the day of the week.".into()),
+            "month" if (1..=28).contains(&self.day) => Ok(()),
+            "month" => Err("A monthly report is written on a day from 1 to 28, which every month has.".into()),
+            _ => Err("A report is written every day, every week or every month.".into()),
+        }
+    }
+
+    fn falls_on(&self, day: NaiveDate) -> bool {
+        match self.every.as_str() {
+            "week" => day.weekday().number_from_monday() == self.day,
+            "month" => day.day() == self.day,
+            _ => true,
+        }
+    }
+
+    /// The last moment it was to be written at, `now` included, within a month.
+    fn last_due(&self, now: NaiveDateTime) -> Option<NaiveDateTime> {
+        let time = clock(&self.time)?;
+        (0..=31).filter_map(|back| now.date().checked_sub_days(chrono::Days::new(back))).find(|d| self.falls_on(*d) && d.and_time(time) <= now).map(|d| d.and_time(time))
+    }
+
+    /// The next moment it is to be written at, after `now`.
+    fn next_after(&self, now: NaiveDateTime) -> Option<NaiveDateTime> {
+        let time = clock(&self.time)?;
+        (0..=31).filter_map(|ahead| now.date().checked_add_days(chrono::Days::new(ahead))).find(|d| self.falls_on(*d) && d.and_time(time) > now).map(|d| d.and_time(time))
     }
 }
 
@@ -60,6 +173,8 @@ pub enum What {
     Users,
     /// What every role can do on every camera; `disabled`: the cameras that are switched off too.
     Cameras { disabled: bool },
+    /// Every camera as the system status knows it.
+    CameraReport,
 }
 
 #[derive(Clone, Default)]
@@ -73,13 +188,15 @@ struct Progress {
     last_error: Option<String>,
 }
 
-/// What the daily run remembers besides the setting `report.lastDaily`.
+/// What the scheduled runs remember besides the setting `report.lastRuns`.
 #[derive(Default)]
 struct Daily {
-    /// The day whose report is written, should the database not take the setting.
-    written: Option<String>,
-    /// The day and the reason of the failure that Activity has: said once, not with every try.
-    failed: Option<(String, String)>,
+    /// The day each schedule last wrote for, by its id, should the database not take the setting.
+    written: HashMap<String, String>,
+    /// The day, the report and the reason of the failures that Activity has: said once, not with every try.
+    failed: HashSet<(String, String, String)>,
+    /// When a schedule that failed is tried again, by its id.
+    retry: HashMap<String, Instant>,
 }
 
 pub struct Reports {
@@ -90,6 +207,7 @@ pub struct Reports {
     daily: Mutex<Daily>,
     /// Why the folder of the reports cannot be written to, as it was last tried, and when.
     folder: Mutex<Option<(Instant, Option<String>)>>,
+    cameras: OnceLock<CameraSource>,
 }
 
 /// Whether the service can write into `dir`, by doing it: else the sentence. It runs as an
@@ -129,9 +247,13 @@ pub fn local_folder(path: &str) -> Result<PathBuf, String> {
     Ok(dir)
 }
 
-/// Whether the daily report is to be written now: its time has come and this day has none yet.
-fn due(now: NaiveDateTime, time: NaiveTime, written: Option<&str>) -> bool {
-    now.time() >= time && written != Some(now.date().to_string().as_str())
+/// Whether a schedule is to write now: its last moment has come and its day has no report yet.
+/// A day that was missed (the service was stopped) is not made up for, unless it is the day of a
+/// weekly or monthly report within the last week.
+fn due(now: NaiveDateTime, s: &Schedule, written: Option<&str>) -> bool {
+    let Some(at) = s.last_due(now) else { return false };
+    let fresh = if s.every == "day" { at.date() == now.date() } else { now - at < chrono::Duration::days(7) };
+    fresh && written.is_none_or(|w| w < at.date().to_string().as_str())
 }
 
 #[derive(Clone)]
@@ -196,7 +318,12 @@ fn parse(file_name: &str) -> Option<(&str, &str, &'static str)> {
 impl Reports {
     pub fn new(dir: PathBuf, store: Arc<Store>, conn: Arc<Conn>) -> Reports {
         let _ = std::fs::create_dir_all(&dir);
-        Reports { dir, store, conn, progress: Mutex::new(Progress::default()), daily: Mutex::new(Daily::default()), folder: Mutex::new(None) }
+        Reports { dir, store, conn, progress: Mutex::new(Progress::default()), daily: Mutex::new(Daily::default()), folder: Mutex::new(None), cameras: OnceLock::new() }
+    }
+
+    /// How the camera report is read; set once at the start.
+    pub fn camera_report_from(&self, source: CameraSource) {
+        let _ = self.cameras.set(source);
     }
 
     /// Tries the folder of the reports, at the start and once an hour: a folder the service
@@ -253,22 +380,53 @@ impl Reports {
         self.daily.lock().unwrap_or_else(|e| e.into_inner())
     }
 
-    /// The day the last daily report was written for, as the setting or this run knows it.
-    fn written(&self) -> Option<String> {
-        let kept = self.store.setting("report.lastDaily");
-        self.daily().written.clone().max(kept)
+    /// The day each schedule last wrote for (`report.lastRuns`); the one of a version before
+    /// schedules is in `report.lastDaily`.
+    fn runs(&self) -> BTreeMap<String, String> {
+        let mut runs: BTreeMap<String, String> = self.store.setting("report.lastRuns").and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
+        if let (false, Some(day)) = (runs.contains_key("daily"), self.store.setting("report.lastDaily")) {
+            runs.insert("daily".into(), day);
+        }
+        runs
     }
 
-    /// Whether Activity does not have this failure of the daily report yet: one entry a day and
-    /// reason, however often it is tried. Numbers do not make another reason ("again in 37 s").
-    fn new_daily_failure(&self, day: &str, reason: &str) -> bool {
-        let now = Some((day.to_string(), crate::log::without_numbers(reason)));
-        let mut daily = self.daily();
-        if daily.failed == now {
-            return false;
+    fn keep_runs(&self, runs: &BTreeMap<String, String>) {
+        self.store.set_setting("report.lastRuns", &serde_json::to_string(runs).unwrap_or_default());
+    }
+
+    /// The day a schedule last wrote for, as the setting or this run knows it.
+    fn written(&self, id: &str) -> Option<String> {
+        let kept = self.runs().remove(id);
+        self.daily().written.get(id).cloned().max(kept)
+    }
+
+    fn wrote(&self, id: &str, day: &str) {
+        self.daily().written.insert(id.into(), day.into());
+        let mut runs = self.runs();
+        runs.insert(id.into(), day.into());
+        self.keep_runs(&runs);
+    }
+
+    /// A schedule seen for the first time does not make up for a moment that has passed: its
+    /// first report comes at its next one. Schedules that are gone are forgotten.
+    fn mark_new(&self, schedules: &[Schedule], now: NaiveDateTime) {
+        let mut runs = self.runs();
+        let before = runs.clone();
+        runs.retain(|id, _| schedules.iter().any(|s| &s.id == id));
+        for s in schedules {
+            runs.entry(s.id.clone()).or_insert_with(|| s.last_due(now).map(|at| at.date().to_string()).unwrap_or_default());
         }
-        daily.failed = now;
-        true
+        if runs != before {
+            self.keep_runs(&runs);
+        }
+    }
+
+    /// Whether Activity does not have this failure of a scheduled report yet: one entry a day,
+    /// report and reason, however often it is tried. Numbers do not make another reason ("again in 37 s").
+    fn new_daily_failure(&self, day: &str, report: &str, reason: &str) -> bool {
+        let mut daily = self.daily();
+        daily.failed.retain(|(d, ..)| d == day);
+        daily.failed.insert((day.to_string(), report.to_string(), crate::log::without_numbers(reason)))
     }
 
     fn progress(&self) -> std::sync::MutexGuard<'_, Progress> {
@@ -276,20 +434,40 @@ impl Reports {
     }
 
     pub fn settings(&self) -> ReportSettings {
-        let mut s: ReportSettings = self.store.setting("report").and_then(|json| serde_json::from_str(&json).ok()).unwrap_or_default();
+        let mut s: ReportSettings = self.store.setting("report").and_then(|json| serde_json::from_str::<ReportSettings>(&json).ok()).unwrap_or_default().with_schedules();
         s.keep_days = s.keep_days.clamp(1, MAX_KEEP_DAYS);
-        if s.time_of_day().is_none() {
-            s.time = "06:00".into();
+        if let Some(list) = s.schedules.as_mut() {
+            list.retain(|one| one.check().is_ok());
         }
         s
     }
 
     pub fn save_settings(&self, s: &ReportSettings) -> Result<(), String> {
-        s.time_of_day().ok_or("The time must be like 06:00")?;
         if s.keep_days < 1 || s.keep_days > MAX_KEEP_DAYS {
             return Err(format!("Reports are kept for 1 to {MAX_KEEP_DAYS} days"));
         }
-        let mut s = s.clone();
+        let mut s = s.clone().with_schedules();
+        let list = s.schedules.take().unwrap_or_default();
+        if list.len() > SCHEDULES_AT_MOST {
+            return Err(format!("At most {SCHEDULES_AT_MOST} reports can be scheduled"));
+        }
+        let mut schedules: Vec<Schedule> = vec![];
+        for mut one in list {
+            one.check()?;
+            one.time = clock(&one.time).map(|t| t.format("%H:%M").to_string()).unwrap_or_default();
+            if one.every == "day" {
+                one.day = 0;
+            }
+            if schedules.iter().any(|s| (&s.report, &s.every, s.day, &s.time) == (&one.report, &one.every, one.day, &one.time)) {
+                return Err(format!("{} is scheduled at that time already.", one.words()));
+            }
+            let fit = one.id.len() <= 40 && one.id.chars().all(|c| c.is_ascii_alphanumeric() || c == '-');
+            if one.id.is_empty() || !fit || schedules.iter().any(|s| s.id == one.id) {
+                one.id = uuid::Uuid::new_v4().simple().to_string()[..12].to_string();
+            }
+            schedules.push(one);
+        }
+        s.schedules = Some(schedules);
         s.folder = s.folder.trim().to_string();
         if !s.folder.is_empty() {
             // The folder must be on this computer, exist or be creatable, and the service must be
@@ -297,9 +475,10 @@ impl Reports {
             writable(&local_folder(&s.folder)?)?;
         }
         let s = &s;
-        // `report.lastDaily` is the day a report was written for and nothing else: a save leaves
-        // it alone, so no day is skipped and none is written twice whatever the new time is.
+        // `report.lastRuns` is the day each schedule wrote for and nothing else: a save leaves it
+        // alone, so no day is skipped and none is written twice whatever the new time is.
         self.store.try_set_setting("report", &serde_json::to_string(s).map_err(|e| e.to_string())?)?;
+        self.mark_new(s.schedules(), Local::now().naive_local());
         self.clean(s.keep_days);
         self.check_folder();
         Ok(())
@@ -327,21 +506,27 @@ impl Reports {
             .rev()
             .map(|((id, old), (pdf, xlsx, csv))| {
                 let created = NaiveDateTime::parse_from_str(id, "%Y-%m-%d_%H%M%S").ok().map(|t| t.format("%Y-%m-%dT%H:%M:%S").to_string());
-                // `disabledCameras`: whether the disabled cameras are in it; null for a report that does not say.
-                json!({ "id": id, "created": created, "pdf": pdf, "xlsx": xlsx, "csv": csv, "cameraPermissions": *old != "users", "disabledCameras": match *old { "all" => Some(true), "enabled" => Some(false), _ => None } })
+                // `kind`: "users", "status" (the camera report), else camera permissions; `disabledCameras`:
+                // whether the disabled cameras are in it, null for a report that does not say.
+                json!({ "id": id, "created": created, "pdf": pdf, "xlsx": xlsx, "csv": csv, "kind": old, "cameraPermissions": !matches!(*old, "users" | "status"), "disabledCameras": match *old { "all" => Some(true), "enabled" => Some(false), _ => None } })
             })
             .collect();
         let now = Local::now().naive_local();
-        let next = settings.enabled.then(|| settings.time_of_day()).flatten().map(|t| {
-            let today = now.date().and_time(t);
-            if now < today || due(now, t, self.written().as_deref()) { today.max(now) } else { today + chrono::Duration::days(1) }
-        });
+        let stamp = |t: NaiveDateTime| t.format("%Y-%m-%dT%H:%M:%S").to_string();
+        // When each schedule writes next: now while it is due and waits for its turn.
+        let next_of: BTreeMap<String, String> = settings
+            .schedules()
+            .iter()
+            .filter(|s| s.enabled)
+            .filter_map(|s| if due(now, s, self.written(&s.id).as_deref()) { Some(now) } else { s.next_after(now) }.map(|t| (s.id.clone(), stamp(t))))
+            .collect();
+        let next = next_of.values().min().cloned();
         json!({
-            "settings": settings, "folder": self.dir().to_string_lossy(), "defaultFolder": self.dir.to_string_lossy(), "maxKeepDays": MAX_KEEP_DAYS,
+            "settings": settings, "kinds": SCHEDULED.iter().map(|(word, name)| json!({ "report": word, "name": name })).collect::<Vec<_>>(), "nextOf": next_of, "schedulesAtMost": SCHEDULES_AT_MOST, "folder": self.dir().to_string_lossy(), "defaultFolder": self.dir.to_string_lossy(), "maxKeepDays": MAX_KEEP_DAYS,
             // Why nothing can be written there now (the rights of the folder), or null.
             "folderError": self.folder_error(),
             "running": p.running, "canCancel": p.running && p.manual && !p.cancel, "cancelling": p.running && p.cancel, "done": p.done, "total": p.total, "lastError": p.last_error,
-            "next": next.map(|t| t.format("%Y-%m-%dT%H:%M:%S").to_string()), "reports": reports,
+            "next": next, "reports": reports,
         })
     }
 
@@ -422,16 +607,18 @@ impl Reports {
             What::Users => ("Roles and users", "PDF, Excel"),
             What::Cameras { disabled: true } => ("Camera permissions with disabled cameras", "PDF, CSV"),
             What::Cameras { disabled: false } => ("Camera permissions without disabled cameras", "PDF, CSV"),
+            What::CameraReport => ("Camera report", "CSV"),
         };
-        let timer = crate::log::timer("report", format!("{} {}", if what == What::Users { "roles and users" } else { "camera permissions" }, crate::log::kv("by", if who.is_empty() { "the daily run" } else { who })), 60_000);
+        let timer = crate::log::timer("report", format!("{} {}", title.to_lowercase(), crate::log::kv("by", if who.is_empty() { "a schedule" } else { who })), 60_000);
         let result = match what {
             What::Users => self.write().await,
             What::Cameras { disabled } => self.write_cameras(disabled).await,
+            What::CameraReport => self.write_camera_report().await,
         };
         let cancelled = result.as_ref().is_err_and(|e| e == CANCELLED);
-        // The daily run tries again every few minutes while it fails: the first failure of a day
-        // and reason is an error and an entry of Activity, the same one again is neither.
-        let again = who.is_empty() && result.as_ref().is_err_and(|e| !cancelled && !self.new_daily_failure(&Local::now().date_naive().to_string(), e));
+        // A schedule tries again every ten minutes while it fails: the first failure of a day,
+        // report and reason is an error and an entry of Activity, the same one again is neither.
+        let again = who.is_empty() && result.as_ref().is_err_and(|e| !cancelled && !self.new_daily_failure(&Local::now().date_naive().to_string(), title, e));
         match &result {
             Ok(id) => timer.done(&format!("written as {id}")),
             Err(_) if cancelled => timer.done("cancelled"),
@@ -487,6 +674,34 @@ impl Reports {
             }
         }
         written
+    }
+
+    /// The camera report, as `GET /api/status/cameras/csv` hands it out, of every camera the
+    /// service account sees (the status is asked anew first). One file, so nothing half stays.
+    async fn write_camera_report(&self) -> Result<String, String> {
+        let source = self.cameras.get().ok_or("The camera report cannot be written here.")?;
+        let bytes = source().await;
+        self.go_on()?;
+        let mut created = Local::now().naive_local();
+        while self.file(&created.format("%Y-%m-%d_%H%M%S").to_string(), "csv").is_some() {
+            created += chrono::Duration::seconds(1);
+        }
+        let id = created.format("%Y-%m-%d_%H%M%S").to_string();
+        let dir = self.dir();
+        let path = dir.join(format!("{STATUS_PREFIX}{id}.csv"));
+        let file = path.clone();
+        let written = tokio::task::spawn_blocking(move || {
+            std::fs::create_dir_all(&dir).map_err(|e| format!("Cannot create {}: {e}", dir.display()))?;
+            std::fs::write(&file, bytes).map_err(|e| format!("Cannot write {}: {e}", file.display()))
+        })
+        .await
+        .map_err(|e| e.to_string())
+        .and_then(|done| done)
+        .and_then(|()| self.last_look());
+        if written.is_err() {
+            let _ = std::fs::remove_file(path);
+        }
+        written.map(|()| id)
     }
 
     /// The camera permissions, as `write` does the roles and users.
@@ -594,42 +809,41 @@ impl Reports {
         Ok(Data { site, version, created: Local::now().naive_local(), roles, users })
     }
 
-    /// Watches the clock: writes the daily report once its time has come.
+    /// Watches the clock: writes each scheduled report once its moment has come.
     pub async fn run(self: Arc<Self>) {
         self.check_folder();
         self.clean(self.settings().keep_days);
-        // The very first start does not make up for a time that has passed: the first daily report comes tomorrow.
-        if self.store.setting("report.lastDaily").is_none() {
-            let now = Local::now().naive_local();
-            let passed = self.settings().time_of_day().map(|t| now.time() >= t).unwrap_or(false);
-            self.store.set_setting("report.lastDaily", &if passed { now.date().to_string() } else { String::new() });
-        }
+        self.mark_new(self.settings().schedules(), Local::now().naive_local());
         loop {
             tokio::time::sleep(Duration::from_secs(20)).await;
             let settings = self.settings();
-            let (true, Some(time)) = (settings.enabled, settings.time_of_day()) else { continue };
-            let now = Local::now().naive_local();
-            let today = now.date().to_string();
-            if !due(now, time, self.written().as_deref()) {
-                continue;
-            }
-            // Without a connection it waits; the worker connects as soon as a login is there.
-            // While a report from the page is being written, the daily one waits for it.
-            if self.conn.client().is_none() || self.begin(false).is_err() {
-                continue;
-            }
-            match self.generate("", What::Users).await {
-                Ok(id) => {
-                    // Kept here too: a database that does not take the setting must not make
-                    // the report be written again every twenty seconds.
-                    *self.daily() = Daily { written: Some(today.clone()), failed: None };
-                    self.store.set_setting("report.lastDaily", &today);
-                    crate::log::recovered("report", "daily", "the daily report");
-                    crate::info!("daily report written id={id}");
+            for s in settings.schedules().iter().filter(|s| s.enabled) {
+                let now = Local::now().naive_local();
+                let (Some(what), Some(at)) = (s.what(), s.last_due(now)) else { continue };
+                let waits = self.daily().retry.get(&s.id).is_some_and(|t| *t > Instant::now());
+                if waits || !due(now, s, self.written(&s.id).as_deref()) {
+                    continue;
                 }
-                // Milestone may be down for a moment: tried again in ten minutes, the same day.
-                // `generate` has said it, once for the day and the reason.
-                Err(_) => tokio::time::sleep(Duration::from_secs(600)).await,
+                // Without a connection it waits; the worker connects as soon as a login is there.
+                // While a report from the page is being written, the scheduled one waits for it.
+                if self.conn.client().is_none() || self.begin(false).is_err() {
+                    break;
+                }
+                match self.generate("", what).await {
+                    Ok(id) => {
+                        // Kept here too: a database that does not take the setting must not make
+                        // the report be written again every twenty seconds.
+                        self.wrote(&s.id, &at.date().to_string());
+                        self.daily().retry.remove(&s.id);
+                        crate::log::recovered("report", "daily", "the scheduled reports");
+                        crate::info!("scheduled report written id={id} {}", crate::log::kv("schedule", &s.words()));
+                    }
+                    // Milestone may be down for a moment: tried again in ten minutes, the same day.
+                    // `generate` has said it, once for the day, report and reason.
+                    Err(_) => {
+                        self.daily().retry.insert(s.id.clone(), Instant::now() + Duration::from_secs(600));
+                    }
+                }
             }
         }
     }
@@ -1371,19 +1585,63 @@ mod tests {
     #[test]
     fn the_daily_report_is_due_once_a_day_whatever_time_is_set_afterwards() {
         let at = |h: u32| chrono::NaiveDate::from_ymd_opt(2026, 12, 10).unwrap().and_hms_opt(h, 0, 0).unwrap();
-        let time = |h: u32| NaiveTime::from_hms_opt(h, 0, 0).unwrap();
+        let daily = |h: u32| Schedule { id: "daily".into(), report: "users".into(), every: "day".into(), day: 0, time: format!("{h:02}:00"), enabled: true };
         // Not before its time; then until the day is written; not again that day.
-        assert!(!due(at(5), time(6), Some("2026-12-09")) && due(at(6), time(6), Some("2026-12-09")) && due(at(23), time(6), Some("")) && due(at(7), time(6), None));
-        assert!(!due(at(7), time(6), Some("2026-12-10")));
+        assert!(!due(at(5), &daily(6), Some("2026-12-09")) && due(at(6), &daily(6), Some("2026-12-09")) && due(at(23), &daily(6), Some("")) && due(at(7), &daily(6), None));
+        assert!(!due(at(7), &daily(6), Some("2026-12-10")));
         // Written at 06:00, the time moved to 09:00: no second report at 09:00.
-        assert!(!due(at(9), time(9), Some("2026-12-10")));
+        assert!(!due(at(9), &daily(9), Some("2026-12-10")));
         // Due at 18:00, the time moved to 08:00 at 10:00: this day is not skipped.
-        assert!(due(at(10), time(8), Some("2026-12-09")));
+        assert!(due(at(10), &daily(8), Some("2026-12-09")));
+        // A day the service was stopped is not made up for the next morning.
+        assert!(!due(at(5), &daily(6), Some("2026-12-08")));
         // The day this run wrote counts when the database did not take the setting.
         let (reports, store) = reports("due");
         store.set_setting("report.lastDaily", "2026-12-09");
-        reports.daily().written = Some("2026-12-10".into());
-        assert_eq!(reports.written().as_deref(), Some("2026-12-10"));
+        assert_eq!(reports.written("daily").as_deref(), Some("2026-12-09"));
+        reports.daily().written.insert("daily".into(), "2026-12-10".into());
+        assert_eq!(reports.written("daily").as_deref(), Some("2026-12-10"));
+    }
+
+    #[test]
+    fn a_weekly_or_monthly_report_is_due_on_its_day_and_made_up_for_within_a_week() {
+        // 2026-12-10 is a Thursday.
+        let at = |d: u32, h: u32| chrono::NaiveDate::from_ymd_opt(2026, 12, d).unwrap().and_hms_opt(h, 0, 0).unwrap();
+        let weekly = Schedule { id: "w".into(), report: "cameras".into(), every: "week".into(), day: 4, time: "06:00".into(), enabled: true };
+        assert!(due(at(10, 6), &weekly, Some("2026-12-03")) && !due(at(10, 5), &weekly, Some("2026-12-03")) && !due(at(10, 7), &weekly, Some("2026-12-10")));
+        // Missed on Thursday, written on Monday; not on the next Thursday's eve.
+        assert!(due(at(14, 9), &weekly, Some("2026-12-03")) && !due(at(16, 9), &weekly, Some("2026-12-03")));
+        assert_eq!(weekly.next_after(at(10, 6)), Some(at(17, 6)));
+        let monthly = Schedule { every: "month".into(), day: 1, report: "users".into(), ..weekly.clone() };
+        assert_eq!(monthly.last_due(at(10, 6)), Some(at(1, 6)));
+        assert!(!due(at(10, 6), &monthly, Some("2026-11-01")));
+        assert_eq!(monthly.next_after(at(10, 6)), chrono::NaiveDate::from_ymd_opt(2027, 1, 1).unwrap().and_hms_opt(6, 0, 0));
+        assert_eq!((weekly.words(), monthly.words()), ("Camera report every Thursday at 06:00".to_string(), "Roles and users every month on day 1 at 06:00".to_string()));
+    }
+
+    #[test]
+    fn schedules_are_checked_given_ids_and_a_new_one_waits_for_its_next_moment() {
+        let (reports, store) = reports("schedules");
+        let one = |report: &str, every: &str, day: u32, time: &str| Schedule { id: String::new(), report: report.into(), every: every.into(), day, time: time.into(), enabled: true };
+        let save = |list: Vec<Schedule>| reports.save_settings(&ReportSettings { schedules: Some(list), ..Default::default() });
+        assert_eq!(save(vec![one("users", "week", 0, "06:00")]).unwrap_err(), "Choose the day of the week.");
+        assert_eq!(save(vec![one("users", "month", 31, "06:00")]).unwrap_err(), "A monthly report is written on a day from 1 to 28, which every month has.");
+        assert_eq!(save(vec![one("audit", "day", 0, "06:00")]).unwrap_err(), "This kind of report cannot be scheduled.");
+        assert_eq!(save(vec![one("users", "day", 0, "6pm")]).unwrap_err(), "The time must be like 06:00");
+        assert_eq!(save(vec![one("users", "day", 3, "6:00"), one("users", "day", 0, "06:00")]).unwrap_err(), "Roles and users every day at 06:00 is scheduled at that time already.");
+        assert!(save(vec![one("x", "day", 0, "06:00"); SCHEDULES_AT_MOST + 1]).is_err());
+        assert!(store.setting("report").is_none());
+        save(vec![one("cameras", "week", 1, "07:30"), Schedule { id: "../x".into(), ..one("users", "month", 1, "06:00") }]).unwrap();
+        let kept = reports.settings();
+        let ids: Vec<&str> = kept.schedules().iter().map(|s| s.id.as_str()).collect();
+        assert!(ids.iter().all(|id| id.len() == 12 && id.chars().all(|c| c.is_ascii_alphanumeric())) && ids[0] != ids[1], "{ids:?}");
+        // Each has a day it last wrote for, so none makes up for a moment before it was made.
+        let runs = reports.runs();
+        assert!(ids.iter().all(|id| runs.contains_key(*id)) && !runs.contains_key("daily"));
+        // Settings of a version before schedules are its one daily report.
+        store.set_setting("report", r#"{"enabled":false,"time":"07:15","keepDays":30,"folder":""}"#);
+        assert_eq!(reports.settings().schedules(), [Schedule { id: "daily".into(), report: "users".into(), every: "day".into(), day: 0, time: "07:15".into(), enabled: false }]);
+        let _ = std::fs::remove_dir_all(&reports.dir);
     }
 
     #[tokio::test]
@@ -1403,11 +1661,13 @@ mod tests {
         }
         assert_eq!(entries(), 3);
         // Another reason, or another day, is said again; a number in it makes no other reason.
-        assert!(!reports.new_daily_failure(&Local::now().date_naive().to_string(), "Not connected to Milestone."));
-        assert!(reports.new_daily_failure("2026-12-10", "Milestone is not answering, trying again in 12 s"));
-        assert!(!reports.new_daily_failure("2026-12-10", "Milestone is not answering, trying again in 5 s"));
-        assert!(reports.new_daily_failure("2026-12-11", "Milestone is not answering, trying again in 5 s"));
-        assert!(reports.new_daily_failure("2026-12-11", "The service cannot write to D:\\Reports"));
+        assert!(!reports.new_daily_failure(&Local::now().date_naive().to_string(), "Roles and users", "Not connected to Milestone."));
+        assert!(reports.new_daily_failure("2026-12-10", "Roles and users", "Milestone is not answering, trying again in 12 s"));
+        assert!(!reports.new_daily_failure("2026-12-10", "Roles and users", "Milestone is not answering, trying again in 5 s"));
+        // Another report failing the same way is said too.
+        assert!(reports.new_daily_failure("2026-12-10", "Camera report", "Milestone is not answering, trying again in 5 s"));
+        assert!(reports.new_daily_failure("2026-12-11", "Roles and users", "Milestone is not answering, trying again in 5 s"));
+        assert!(reports.new_daily_failure("2026-12-11", "Roles and users", "The service cannot write to D:\\Reports"));
     }
 
     #[tokio::test]
@@ -1447,6 +1707,7 @@ mod tests {
         assert_eq!(parse("roles-and-users-2026-12-09_060000.pdf"), Some(("2026-12-09_060000", "pdf", "users")));
         assert_eq!(parse("camera-permissions-2026-12-07_060000.xlsx"), Some(("2026-12-07_060000", "xlsx", "cameras")));
         assert_eq!(parse("roles-and-users-2026-12-09_060000.tmp"), None);
+        assert_eq!(parse("camera-report-2026-12-10_101500.csv"), Some(("2026-12-10_101500", "csv", "status")));
         assert_eq!(parse("notes.pdf"), None);
     }
 

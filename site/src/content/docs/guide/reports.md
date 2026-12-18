@@ -1,11 +1,11 @@
 ---
 title: Reports
-description: The reports of OpenXClient. Every role with its users as PDF and Excel, every day by itself, and which role may do what on which camera.
+description: The reports of OpenXClient. Every role with its users as PDF and Excel, which role may do what on which camera, and the camera report, on schedules or at once.
 ---
 
-**System > OpenXClient > Reports** writes two reports. The page and the reports are for members of the
-Administrators role only. It has three cards, **Daily report**, **Folder** and **Camera permissions**, and below
-them the reports written.
+**System > OpenXClient > Reports** writes three reports, on schedules or at once. The page and the reports are for
+members of the Administrators role only. It has the cards **Scheduled reports**, **Folder** and **Camera
+permissions**, and below them the reports written.
 
 ![The Reports page](../../../assets/screens/reports.png)
 
@@ -18,17 +18,27 @@ Every role with its users, as a **PDF** and an **Excel** file.
   for the Smart Client, the Web Client and the mobile client.
 - The Excel file has the sheets Roles, Summary and Changes.
 
-### Every day by itself
+**Run now** writes it at once.
+
+## Scheduled reports
+
+The card **Scheduled reports** lists the schedules, each with when it writes next and a switch. At first there is
+one: roles and users every day at 06:00. **Add** schedules another; a press on a row, or **Change…** in its menu,
+changes it; **Delete schedule…** stops it (the reports it wrote stay).
 
 | | |
 | --- | --- |
-| **Daily report** | The switch on its card; on at first |
-| **At** | The time of day, 06:00 at first, by the clock of the computer of the service |
-| **Keep for** | 1 to 365 days, 365 at first. Older reports are deleted. |
-| **Folder** | Where the files go; see below |
+| **Report** | Roles and users, Camera permissions, Camera permissions with disabled cameras, or the Camera report |
+| **Every** | Day, Week (on a day of the week) or Month (on day 1 to 28, which every month has) |
+| **At** | The time of day, by the clock of the computer of the service |
 
-**Run now** writes a report at once. A daily report that could not be written is tried again every ten minutes
-and noted in Activity once a day.
+Up to 20 schedules. **Keep reports for** (1 to 365 days, 365 at first) holds for every report; older ones are
+deleted. All go into the one folder below. A report that could not be written is tried again every ten minutes
+and noted in Activity once a day. A day the service was not running is not made up for, but a weekly or monthly
+report is written when the service runs again within the week.
+
+The [assistant](../../start/assistant/) schedules one too ("every Monday at 7 save the camera report to
+D:\Reports"); its plan shows the report, how often, the time and the folder before **Run**.
 
 ### The folder
 
@@ -48,6 +58,13 @@ effective permissions, as the [role editor](../roles/#devices) shows them. Tick 
 you want them, then **Write now**. The report is written in the background, with a bar; **Cancel** stops it.
 
 On a large system this takes a while: one question to Milestone per role.
+
+## Camera report
+
+Every camera as the system status knows it, as a **CSV** file: state, recording, recording server, hardware,
+model, address, resolution, frame rate, codec, bit rate and the size of its recordings. Written by a schedule, with
+every camera the service sees; the assistant downloads the same file of the cameras you may see ("give me the
+camera report").
 
 ## The list
 

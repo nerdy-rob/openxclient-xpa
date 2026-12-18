@@ -13,6 +13,7 @@ import { allNodes } from './tree.js';
 import { said } from './ui.js';
 import { reloadGroups } from './devadmin.js';
 import { partBodies } from './device.js';
+import { SCHEDULED, everyWords } from './pages.js';
 
 const POLL = 2000; // how often an open question is asked about
 const CHOICES = 20; // names offered when a word fits several things
@@ -20,9 +21,12 @@ const ALL_AT_MOST = 64; // things one word may stand for at once (cameras a grid
 const SHOWS = new Set(['showCameras', 'showGroup', 'showView', 'showAlarms', 'openPage', 'cameraReport']);
 const NAME_AT_MOST = 256; // as the service takes a name (NAME_AT_MOST)
 const RIGHTS = { live: 'live', archive: 'archive', export: 'export', none: '' }; // templates of catalog.rs
-// Words that stand for all of a kind, in a list of names: every camera, every user in no administrator role.
-const EVERY = { cameras: 'all cameras', users: 'all non-administrators' };
+// Words that stand for all of a kind, in a list of names: every camera, every user in no administrator role
+// (also written without the hyphen, or "admins").
+const EVERY = { cameras: /^all cameras$/, users: /^all non[- ]?admin(istrator)?s$/ };
 const lower = (s) => String(s || '').toLowerCase();
+const isEvery = (kind, word) => !!EVERY[kind]?.test(lower(word).trim());
+const WEEK = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday'];
 const quoted = (list) => list.map((x) => `“${x}”`).join(', ');
 
 /** What the page shows this user, by kind: { cameras, groups, views, pages, cameraGroups, roles, users, basic }. */
@@ -54,7 +58,7 @@ async function known() {
 /** The things a word names: the one of that name, else those whose name holds it. */
 function fits(list, word, kind) {
   const w = lower(word);
-  if (EVERY[kind] === w) return kind === 'users' ? list.filter((u) => !isAdminUser(u.id)) : list;
+  if (isEvery(kind, w)) return kind === 'users' ? list.filter((u) => !isAdminUser(u.id)) : list;
   const same = list.filter((x) => lower(x.name) === w || lower(x.also) === w);
   return same.length ? same : list.filter((x) => lower(x.name).includes(w));
 }
@@ -64,10 +68,26 @@ const NAMES = {
   cameras: ['cameras', 'camera'], camera: ['cameras', 'camera'], group: ['groups', 'camera group'], view: ['views', 'view'], page: ['pages', 'page'],
   users: ['users', 'user'], role: ['roles', 'role'],
 };
-const where = (action, key) => (action === 'createRole' ? null : ['addToGroup', 'removeFromGroup'].includes(action) && key === 'group' ? ['cameraGroups', 'camera group']
+const where = (action, key) => (['createRole', 'scheduleReport'].includes(action) ? null : ['addToGroup', 'removeFromGroup'].includes(action) && key === 'group' ? ['cameraGroups', 'camera group']
   : ['enableUsers', 'disableUsers'].includes(action) && key === 'users' ? ['basic', 'basic user'] : NAMES[key]);
 
-function words(s, n) {
+/** A schedule as the plan says it ({report, every, time} in words), in the form the service keeps; null where a part is not understood. */
+function scheduleOf(s) {
+  const report = Object.keys(SCHEDULED).find((k) => lower(k) === lower(s.report).trim()) || null;
+  const e = lower(s.every).trim().replace(/\s+/g, ' ');
+  let every = null;
+  let day = 0;
+  let m;
+  if (/^(day|daily|every day)$/.test(e)) every = 'day';
+  else if ((m = e.match(/^(?:every )?(?:week|weekly)?\s*(?:on )?(monday|tuesday|wednesday|thursday|friday|saturday|sunday)s?$/))) { every = 'week'; day = WEEK.indexOf(m[1]) + 1; }
+  else if ((m = e.match(/^(?:every )?(?:month|monthly)?\s*(?:on )?(?:the )?(?:day )?(\d{1,2})(?:st|nd|rd|th)?$/))) { every = 'month'; day = Number(m[1]); }
+  const t = String(s.time || '').trim().match(/^(\d{1,2}):(\d{2})$/);
+  const time = t && Number(t[1]) < 24 && Number(t[2]) < 60 ? `${t[1].padStart(2, '0')}:${t[2]}` : null;
+  return { id: '', report, every, day, time, enabled: true };
+}
+const currentFolder = (s) => /^(current|same|)$/.test(lower(s.folder).trim());
+
+function words(s, n, r = {}) {
   switch (s.action) {
     case 'showCameras': return ['Show ', n('cameras')];
     case 'showGroup': return ['Show the camera group ', n('group')];
@@ -87,6 +107,13 @@ function words(s, n) {
     case 'setFrameRate': return ['Set the frame rate of ', n('cameras'), ` to ${s.fps} frames a second`];
     case 'renameCameras': return ['Rename ', n('cameras'), ` as “${s.pattern}”`];
     case 'createRole': return ['Make the role ', h('b', null, s.role), RIGHTS[lower(s.rights)] ? ` with the rights “${lower(s.rights)}”` : ''];
+    case 'scheduleReport': {
+      // What the confirmation has to show: which report, how often, and into which folder.
+      const x = scheduleOf(s);
+      const folder = currentFolder(s) ? r.reports?.folder : String(s.folder).trim();
+      return ['Write ', h('b', null, SCHEDULED[x.report] || s.report), ' ', x.every && x.time ? everyWords(x) : `every ${s.every} at ${s.time}`,
+        ' into ', h('b', null, folder || 'the folder of the reports'), currentFolder(s) || !r.reports ? '' : ' (the folder of every report from then on)'];
+    }
     default: return [s.action];
   }
 }
@@ -105,7 +132,7 @@ function resolve(step, things) {
       const made = at[0] === 'roles' ? things.making.find((n) => lower(n) === lower(word)) : null;
       if (made) return { word, what: at[1], found: [{ id: '', name: made, making: true }], all: false, pick: { id: '', name: made, making: true } };
       const found = fits(things[at[0]], word, at[0]);
-      const every = many && EVERY[at[0]] === lower(word);
+      const every = many && isEvery(at[0], word);
       const all = many && found.length > 1 && (every || found.length <= ALL_AT_MOST);
       return { word, what: at[1], found, all, pick: found.length === 1 ? found[0] : all && (every || step.action === 'showCameras') ? { all: found } : null };
     });
@@ -174,6 +201,11 @@ async function prepare(r, plan) {
       }
       return;
     }
+    case 'renameCamera': {
+      const c = one(r, 'camera');
+      if (String(s.to).trim() === c.name) throw new Error(`“${c.name}” has that name already.`);
+      return;
+    }
     case 'renameCameras': {
       const cams = picked(r, 'cameras');
       if (cams.length > 1 && !/\{(name|n)\}/.test(s.pattern)) throw new Error(`“${s.pattern}” would give ${cams.length} cameras one name: put {name} or {n} into it.`);
@@ -183,6 +215,7 @@ async function prepare(r, plan) {
       const seen = new Set();
       const twice = names.find((x) => seen.has(lower(x.to)) || !seen.add(lower(x.to)));
       if (twice) throw new Error(`Two cameras would be called “${twice.to}”.`);
+      if (names.every((x) => x.to === x.c.name)) throw new Error('Every camera would keep its name.');
       r.names = names;
       return;
     }
@@ -197,6 +230,18 @@ async function prepare(r, plan) {
       if (!(lower(s.rights) in RIGHTS)) throw new Error(`“${s.rights}” are no rights a new role is made with here: live, archive, export or none.`);
       if ((S.data.roles || []).some((x) => lower(x.name) === lower(s.role))) throw new Error(`A role named “${s.role}” exists already.`);
       if (plan.filter((x) => x.step.action === 'createRole' && lower(x.step.role) === lower(s.role)).length > 1) throw new Error(`The plan makes the role “${s.role}” twice.`);
+      return;
+    }
+    case 'scheduleReport': {
+      if (!S.admin) throw new Error('Only administrators schedule reports.');
+      const x = scheduleOf(s);
+      if (!x.report) throw new Error(`“${s.report}” is no report that is written on a schedule: roles and users, camera permissions or the camera report.`);
+      if (!x.every) throw new Error(`“${s.every}” is no schedule: every day, every week on a day, or every month on a day.`);
+      if (x.every === 'month' && (x.day < 1 || x.day > 28)) throw new Error('A monthly report is written on a day from 1 to 28, which every month has.');
+      if (!x.time) throw new Error(`“${s.time}” is no time of day, like 06:00.`);
+      // The service checks the folder too (on this computer, and that it can write there); a share is refused here already.
+      if (!currentFolder(s) && !/^[a-z]:[\\/]/i.test(String(s.folder).trim())) throw new Error(`“${s.folder}” is no folder on a drive of this computer, like D:\\Reports. Reports are not written to a share or sent anywhere.`);
+      r.schedule = x;
       return;
     }
     default:
@@ -236,6 +281,12 @@ async function run(r, made = new Map()) {
     }
     case 'setFrameRate': for (const { c, body } of r.bodies) await put(`cameras/${encodeURIComponent(c.id)}/settings`, body); return;
     case 'renameCameras': for (const { c, to } of r.names) if (to !== c.name) await put(`cameras/${encodeURIComponent(c.id)}`, { name: to }); return;
+    case 'scheduleReport': {
+      const now = await get('reports');
+      const folder = currentFolder(s) ? now.settings.folder : String(s.folder).trim();
+      await put('reports/settings', { schedules: [...(now.settings.schedules || []), r.schedule], keepDays: now.settings.keepDays, folder });
+      return '';
+    }
     case 'createRole': {
       const role = await post('roleeditor/roles', { name: s.role, description: '', templateId: RIGHTS[lower(s.rights)] || null });
       made.set(lower(s.role), role.id);
@@ -303,6 +354,12 @@ export function askAssistant(text = '') {
     if (!d.isConnected) return;
     things.making = p.steps.filter((s) => s.action === 'createRole').map((s) => s.role);
     plan = p.steps.map((s) => resolve(s, things));
+    // The folder a schedule writes into is shown before Run; who may not read it learns why at Run.
+    if (S.admin && plan.some((r) => r.step.action === 'scheduleReport')) {
+      const reports = await get('reports').catch(() => null);
+      for (const r of plan) r.reports = reports;
+      if (!d.isConnected) return;
+    }
     paint();
     // A plan that only shows something is done at once: nothing in it changes anything.
     if (plan.every((r) => SHOWS.has(r.step.action) && ready(r))) {
@@ -322,7 +379,7 @@ export function askAssistant(text = '') {
             : h('span', { class: 'as-missing' }, `“${x.word}” (no ${x.what} of this name)`)]));
       };
       const preview = r.step.action === 'renameCameras' && ready(r) ? renamed(picked(r, 'cameras'), r.step.pattern) : [];
-      return h('li', { class: `as-step${r.done ? ' done' : ''}` }, h('span', null, words(r.step, name)), r.done ? said('done', r.note || 'Done', 'on') : null,
+      return h('li', { class: `as-step${r.done ? ' done' : ''}` }, h('span', null, words(r.step, name, r)), r.done ? said('done', r.note || 'Done', 'on') : null,
         preview.length ? h('ul', { class: 'as-preview' }, preview.slice(0, 10).map((x) => h('li', null, `${x.c.name} → ${x.to}`)), preview.length > 10 ? h('li', null, `and ${preview.length - 10} more`) : null) : null);
     }));
   };
@@ -351,7 +408,8 @@ export function askAssistant(text = '') {
       d.close();
     } catch (e) {
       fail(e.message);
-      act.textContent = 'Run the rest';
+      // After a refused check nothing ran: the button stays as it was.
+      if (plan.some((r) => r.done)) act.textContent = 'Run the rest';
     } finally {
       busy = false;
       act.disabled = false;

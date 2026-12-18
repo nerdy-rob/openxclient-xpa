@@ -159,7 +159,7 @@ More than this is refused, not cut:
 | Log files | 30 days and 500 MB together at first; a new file after 20 MB and with every day (Connection page) |
 | Detailed logging | Switches itself off after an hour |
 | Activity | Until it reaches 100 MB; then the oldest tenth goes |
-| Daily reports | 365 days at first (1 to 365, Reports page) |
+| Reports | kept 365 days at first (1 to 365, Reports page); up to 20 schedules |
 | Exports | Until they are downloaded, 24 hours at most |
 | A server report waiting for its download | 10 minutes; at most 200 MB |
 | The previous certificate (`.bak`) | 30 days |

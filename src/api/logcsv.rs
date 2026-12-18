@@ -132,6 +132,14 @@ pub(super) async fn cameras(State(app): State<App>, Extension(Who(who)): Extensi
     Ok(file("cameras", &CAMERA_HEAD, in_pieces(rows, camera_row), None))
 }
 
+/// The camera report as one file, as a schedule writes it: what `cameras` sends, at once.
+pub(super) fn camera_report(rows: &[(crate::sysstatus::DeviceRow, String)]) -> Vec<u8> {
+    let mut all: Rows = vec![CAMERA_HEAD.iter().map(|h| h.to_string()).collect()];
+    all.extend(rows.iter().cloned().map(camera_row));
+    let all: Rows = all.into_iter().map(|row| row.iter().map(|cell| crate::log::scrub(cell).into_owned()).collect()).collect();
+    format!("\u{feff}{}", support::csv(&all)).into_bytes()
+}
+
 const CAMERA_HEAD: [&str; 15] = ["Camera", "Enabled", "State", "Why", "Recording", "Recording server", "Hardware", "Model", "Address", "Resolution", "Frames a second", "Frames a second asked", "Codec", "Kbit/s", "Recordings (MB)"];
 
 fn camera_row((r, model): (crate::sysstatus::DeviceRow, String)) -> Vec<String> {

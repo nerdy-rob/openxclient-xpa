@@ -313,7 +313,7 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `store.rs` | SQLite (`openxclient.db`, WAL): schema, settings, groups, views, audit, work schedules, open tasks. Writers named `try_…` report a failed write (routes answer 500); every failed write is an ERROR line. |
 | `sync.rs` | Background worker: applies work schedules (locks and unlocks basic users). Nothing else. |
 | `shifts.rs` | Work-schedule arithmetic (who is on shift when, next edge). |
-| `report.rs` | Reports: roles and users (PDF, XLSX), camera permissions (PDF, CSV), the daily report (`Reports::run`, `check_folder`), `local_folder`. The PDF writer is hand-written. |
+| `report.rs` | Reports: roles and users (PDF, XLSX), camera permissions (PDF, CSV), the camera report (CSV, read through `camera_report_from`, which `main.rs` hands `api::camera_report_file`); schedules (`Schedule`: `SCHEDULED`, every day, week or month, `last_due`, `next_after`, `due`, `mark_new`; `Reports::run`), `check_folder`, `local_folder`. The PDF writer is hand-written. |
 | `recorders.rs` | Recorder side: SOAP login for the recorder token, recorder address rule, `RecorderStatusService2` calls, back-off; how a recording server is reached (`addresses`, with the management server's host where its name does not resolve) and the kept HTTP clients, for live, archive and export too. |
 | `sysstatus.rs` | System status: recorders, storages, devices; collected only while somebody watches. |
 | `imageserver.rs` | ImageServer protocol (TCP 7563): `connect`, `live`, `connectupdate`, playback (`goto`, `next`), frame and group parsing. |
@@ -347,7 +347,7 @@ windows-service, rcgen, x509-parser, p12-keystore, roxmltree, rust_xlsxwriter, f
 | `state.js` | Shared state `S` (session, `S.admin`, `S.may`, `S.docs`, tree data, caches); `can(what)`; `onReset(fn)` / `resetAll()`: every module that keeps something of a user registers how to forget it (`role.js`, `servers.js`, `status.js`, `devadmin.js`, `smartbar.js`, `reasons.js`, `rules.js`, `rulewiz.js`, `roles.js`; `tree.js` forgets in `mount`; `view.js` keys its browser storage by user: `oxc.view.last.<user>`, `oxc.view.tabs.<user>`). A 429 on a read of `data` means "use what there is" once something is loaded; on the very first read it shows the service's sentence. |
 | `nav.js` | Navigation by key: `nav.go(key)`; `nav.view(target)` opens the Viewing mode. **Configuration has no router and no hash.** Only the Viewing mode writes a hash (`#viewing/cam/<ids>`, `/group/<id>`, `/view/<id>`, `/xview/<id>`, then `/archive[/<ms>]`; a time outside the bounds of 6.13 is ignored). `alarm/<id>` (its dialog) and `alarms` (the panel, cursor in its search) open beside the grid and leave it as it is. |
 | `tree.js` | The side of the Configuration: a rail of the areas (`rail`; Overview, Servers, Rules, Devices, Security with Users, Roles and Work schedules, System; a button per area the user has, the chosen one with a quiet grey fill and no bar, a state icon when something inside is down or warns, never a number; Alt+1… by place, 1 is the Overview) and beside it the tree of the chosen area alone under its name (`area`, kept in `sessionStorage` `oxc.area`). `select(key)` switches the rail to the area that holds the key (`areaOf`). The Overview opens its page and leaves the tree of the last area beside the rail, whose button then has a faint tint only. A search looks through every area, hits under the name of their area. A folded row whose branch holds a problem has the state icon at its end (`marker`, `problemsIn`). Node kinds, lazy loading, multi-select (Ctrl, Shift, Esc), context menus, F2 / F5 / Del, drag and drop, `deleteUsers`. `allNodes()`: the rows of all areas as this user has them, unfiltered (used by the smart bar). |
-| `pages.js` | The simpler pages (overview, user groups as cards (`groupsPage`: members as faces, "Asks for a reason", the work schedules that name it as chips), users, audit, logs, reports (`reportsPage`: three control cards, daily report, folder with its `folderError`, camera permissions, then the reports under the day they were written), settings). |
+| `pages.js` | The simpler pages (overview, user groups as cards (`groupsPage`: members as faces, "Asks for a reason", the work schedules that name it as chips), users, audit, logs, reports (`reportsPage`: the card Scheduled reports (`SCHEDULED`, `everyWords`, `scheduleDialog`), folder with its `folderError`, camera permissions, then the reports under the day they were written), settings). |
 | `roles.js` | The Roles page (`rolesPage`): one matrix, roles down the side, columns by lens (`ak-seg` Members · Areas, kept in `oxc.roles.lens`), chips for the column groups, a column filter, "Only columns with something set", "Administrator roles", the row search; head and role column stay while it scrolls both ways, the row and column under the pointer are marked; a press or Enter opens the role, menu and Delete as in the tree. Members: a column group per user group (folded: a pie whole / part / none, a part drawn as at least an eighth and at most seven eighths; unfolded: its users), then "In no user group", and the count of members. Areas: the areas of `catalog.rs` in five groups (`AREA_GROUPS`), a cell all allowed / some allowed / something denied / nothing set / not read yet; the Administrators role and a role Milestone does not let the user read are one cell across the row. Reads `roleeditor/overall` every 3 s while Areas shows and the reading is not done (`readAreas`; stopped in `stop()`). |
 | `ui.js` | Shared widgets: `menuAt` (entries `{label, icon, tone, danger, disabled, key, run}` (`tone`: `high` or `medium`, the icon's colour) or `{sep: true}`; no title line; a line before what deletes; an entry with `items` opens a submenu beside it, by hover, press or →; ← goes back; the submenu stays once the pointer is on it), `confirmDialog`, `formDialog` (not closed by a press beside it once something was typed), `progressDialog`, `working`, `unsavedDialog`, `closeDialogs`, tables, `tableComfort` and `filterMenu` (4.5), `momentField` (4.5), `faces(names, most)` (people as overlapping initials, "+N" for the rest, all names as label and tip; `initials`), `rowKeys(box, selector, …)` (menu, arrows, Enter and Delete of the cards and rows of a list), `isMenuKey`, `said(icon, word, tone, cls)` (a state; `enabledWord(on)`), `keepFocus(button, panel)` (the focus back after a button that was switched off while it worked), `tag` / `tags` (chips that name things), `shareBar(parts)` (fill bar), `divider(handle, …)` (an edge to drag, by pointer and keys: both sides, the device page, table columns). |
 | `util.js` | `h()` DOM builder; natural sort (`byName`, `byNameOf`), formatting, **`when(v, how)`: the one way a date or time is written**, `dated(text)` (ISO moments in a service sentence shown with `when`), `debounce` with `flush`, `findToggle(field, label)` (4.5); `toast(text, {kind})` (4.5: top right, icon of its kind `ok` tick, `alarm` bell, `warn` triangle, `bad` error circle, none info).; `morph(old, next)` (new content in the elements that are there), `kept` / `keep` (a small choice of this browser, the one guarded way to its storage), `icon`, `svg`, `clock` / `minutes` (a time of day "HH:MM" in words and as a number); `choiceChips` (one of several chips, the first is All) |
@@ -471,8 +471,11 @@ of the day before 0.1.0 was installed by the owner and set up with a real Milest
     of the first such reading; section 2.6).
   - `takenOver` (data of the earlier name taken over, or not wanted; below), `leftRoleMembersNoted`
     (the one-time Activity note about role members an early version left behind).
-  - `report`, `report.lastDaily` (written by the daily run only), `report.folderSaid` (the day the
-    Activity entry about an unwritable report folder was made), `vmsInstanceId`.
+  - `report` (`{keepDays, folder, schedules: [{id, report, every, day, time, enabled}]}`; one of a version before
+    schedules, `{enabled, time}`, is read as the one daily report of roles and users, id `daily`), `report.lastRuns`
+    (by schedule id the day it last wrote for; written by the scheduled runs, and by a save for a schedule it has not
+    seen, so a new one waits for its next moment), `report.lastDaily` (the day of `daily` of a version before schedules,
+    read only), `report.folderSaid` (the day the Activity entry about an unwritable report folder was made), `vmsInstanceId`.
   - `assistant`: `{address}` of the assistant's helper (`http(s)://` localhost, `127.0.0.1` or `[::1]` with a port; empty is none).
   - `tourShown`: `{time, user}` of the one showing of the first-start tour (4.5); written once
     (`Store::try_claim_setting`, `INSERT OR IGNORE`), never changed or removed by the service.
@@ -602,8 +605,13 @@ browser ──HTTPS──▶ guard ──▶ to_the_end ──▶ route handler 
   unlock Milestone keeps refusing is tried every pass and written down once (`shifts::Refused`). Pass and next edge are
   reckoned from one `now`; no daylight-saving special case. **It does not turn user groups into role
   memberships**: a user group is a named list of users that a day of a work schedule names.
-- **Daily report (`Reports::run`)**: 06:00 by default, kept at most 365 days. A failure is one Activity
-  entry per day and reason, tried again every 10 minutes through `log::trouble`. `Reports::check_folder`
+- **Scheduled reports (`Reports::run`)**: up to 20 schedules (`SCHEDULES_AT_MOST`), each a report of `SCHEDULED`
+  (roles and users, camera permissions without or with disabled cameras, the camera report of every camera the service
+  account sees) every day, every week on a day or every month on day 1 to 28, at a time of day; by default the roles and
+  users every day at 06:00. All go into the one report folder and are kept at most 365 days. Looked at every 20 s, one
+  at a time, after a report from the page. A day the service was stopped is not made up for, but the day of a weekly or
+  monthly report is within a week. A failure is one Activity entry per day, report and reason, that schedule tried again
+  every 10 minutes through `log::trouble`. `Reports::check_folder`
   (at the start and every hour) tries to write into the report folder; when it cannot: one WARN line,
   one Activity entry a day ("Report folder") and `folderError` in `GET /api/reports`, shown on the page.
 - **`keep_tidy` (`api.rs`)**: every 30 s drops expired sessions (`drop_expired`; password and token are
@@ -951,7 +959,7 @@ some failed; the page must show them.
 
 | Area | Entry names and details |
 | --- | --- |
-| Own | "Signed out", "Rights changed" (Milestone's answer about the Administrators role changed in a session), "Log settings changed", "Assistant settings changed" (`address: "old" -> "new"`), "Server report downloaded", "Activity downloaded" ("1,100 entries as CSV, search 'x'"), "Camera report downloaded" ("12 cameras as CSV"), "Log downloaded" ("12 lines as CSV, level 'warn', user 'x'"), "Milestone log downloaded" (log, range, search and filters as "Milestone log read" says them, "; 222 entries as CSV"), "Certificate replaced", "Certificate renewed", "Report folder", "Request stopped unexpectedly". |
+| Own | "Signed out", "Rights changed" (Milestone's answer about the Administrators role changed in a session), "Log settings changed", "Report settings changed" (every schedule in words, "Camera report every Monday at 06:00 (off)", then `; kept 365 days, in <folder>`), "Assistant settings changed" (`address: "old" -> "new"`), "Server report downloaded", "Activity downloaded" ("1,100 entries as CSV, search 'x'"), "Camera report downloaded" ("12 cameras as CSV"), "Log downloaded" ("12 lines as CSV, level 'warn', user 'x'"), "Milestone log downloaded" (log, range, search and filters as "Milestone log read" says them, "; 222 entries as CSV"), "Certificate replaced", "Certificate renewed", "Report folder", "Request stopped unexpectedly". |
 | Users and roles | "Basic user updated" (`; new password at the next sign-in: off -> on`, by the user at the sign-in `on -> off (password changed)`; a new user with it: `…: on`) and "Basic user deleted" name the user, not its id (a deleted one leaves the user groups and the days of the work schedules); "View group deleted" for the view group of a deleted role (same request id as "Role deleted") or deleted by itself; "Group updated" for a user group, with `; ask for a reason: off -> on` (or `on -> off`; a new group that asks: `; ask for a reason: on`). |
 | Devices | "Camera changed" and "Device changed"; the latter names the kind: `Gate (microphone): name: "old" -> "new"`, `Gate (output), settings: generalSettings 1.outputTriggerTime: 500 -> 750`. "Output activated", "Output deactivated", "Output triggered": the output's name, one per press and outcome (also when Milestone did not say whether it happened, `ok=false`). |
 | Identity provider | "Identity provider created" / "changed" (`<name>; clientId: "old" -> "new", clientSecret: (changed)`) / "deleted", "Claim registered", "Registered claim removed" (`<provider>: <claim>`), "Claim added to role" (`<claim> = <value> → '<role>'`), "Claim removed from role" (`←`). "Signed in" says "Through an external identity provider". |
@@ -1075,8 +1083,10 @@ Rules and alarm definitions in detail:
 - **User groups** and **work schedules** are cards (`lc-card`): an icon or the shift's dial, name and one line, then
   what holds now (faces of members or of who is on shift, states with icon and word, the next change), then chips
   of what it is tied to; a press opens it, the menu and the Delete key are those of the tree, the search icon stands
-  in the page actions. **Reports** are three control cards (Daily report, Folder, Camera permissions; a folder that
-  cannot be written says so on its card, no banner) and the reports under the day they were written ("Today",
+  in the page actions. **Reports** are the card Scheduled reports across the page (a row per schedule with its
+  words, the next time and a switch; Add, and a press, Enter or the menu's Change… open its dialog of report, every
+  day, week or month, the day and the time; Delete asks first), "Keep reports for" under it, then the cards Folder
+  and Camera permissions (a folder that cannot be written says so on its card, no banner) and the reports under the day they were written ("Today",
   "Yesterday", weekday and date), each row with its time and downloads; Delete on a row asks first.
 - The layout editor has the steppers Columns and Rows and the board; no row of ready layouts (owner's
   decision).
@@ -1169,7 +1179,7 @@ Rules and alarm definitions in detail:
   language; a pasted whole moment is taken apart; `change` only when a moment was taken; Escape sends
   `input`; arrows clamp day and year and count through the doubled hour when clocks go back; `date: true`
   leaves the time out (a day of a time profile's calendar). (The kit's
-  `ak-date` stays for the time of the daily report and the hours of a work schedule.)
+  `ak-date` stays for the time of a scheduled report and the hours of a work schedule.)
 
 **The Overview** (`statusPage`, `.ov-*`): 1280 px, centred, following the page width by container
 queries (under 900 px figures 2×2 and columns stacked, thinner under 560 and 380 px). Head line (server,
@@ -1342,24 +1352,30 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
 - A plan is `{say, steps: [{action, …}]}` of the actions of `ACTIONS` only (show cameras, a camera group, a view,
   the alarms, open a page; enable, disable, rename cameras; cameras into and out of a camera group; users into and
   out of a role; basic users allowed to sign in or not; the camera report; the frame rate of cameras; cameras renamed
-  by a pattern; a new role with the rights of a template of `catalog.rs`), at most 20 steps; it names things by words,
-  never by id. A value that is no name (`Text`: frame rate, pattern, rights) is one line of at most 256 characters; the
+  by a pattern; a new role with the rights of a template of `catalog.rs`; a scheduled report), at most 20 steps; it names
+  things by words, never by id. A value that is no name (`Text`: frame rate, pattern, rights, the parts of a schedule) is one line of at most 256 characters; the
   page checks what it means.
   Anything else is "The assistant answered with nothing OpenXClient can do." and a WARN line with why.
 - The page finds each name among what it shows the user (the trees, `viewing/cameras`, `viewing/views`,
   `viewing/xprotect`, `S.data`): the one of that name, else those whose name holds it (showing a group knows "All cameras" of the Viewing tree too; a camera group is found in the Configuration tree or among the groups of the Viewing tree); several are a select
   "Which “x”?" (where the step takes a list it offers "All N" too, up to 64; showing cameras takes all of them without
   asking), none is said in red, and Run refuses until every name is chosen. "All cameras" in a list of cameras is
-  every camera, "All non-administrators" in a list of users every user in no administrator role (`isAdminUser`); a role
+  every camera, "All non-administrators" in a list of users (also "All non administrators", "All non-admins") every user
+  in no administrator role (`isAdminUser`); a role
   an earlier step makes is known by its name. Before the first step runs every step is checked (`prepare`), and the
   plan runs whole or not at all when one value cannot be taken: a frame rate must be one the camera's settings take (an
   option of the definitions, or within `MinValue` and `MaxValue`; every frame-rate value of its streams is set); the
   new names of a bulk rename (`{name}` the old name, `{n}` from 1 in the order of the names, shown on the step before
   Run) must be one line, at most 256 characters and all different, and a pattern without either is refused for
-  several cameras; a new role must not exist and its rights are live, archive, export or none; no step puts users into an administrator role (that is done on the role's page). The camera report is a
+  several cameras, and one where every camera keeps its name too, as is a rename to the name a camera has; a new role must
+  not exist and its rights are live, archive, export or none; no step puts users into an administrator role (that is done
+  on the role's page). A scheduled report (`scheduleReport {report, every, time, folder}`: a word of `SCHEDULED`; `day`,
+  `week on Monday`, `month on day 1`; `HH:MM`; a folder like `D:\Reports`, or `current`) is for administrators only; its
+  step names the report, how often, the time and the folder before Run (the folder of every report, said so when it
+  changes), and it is added to the schedules through `PUT /api/reports/settings`, which checks it again. The camera report is a
   download (it runs at once). A plan that only shows things
   runs at once; any other runs on Run, step by step through the routes the page uses anyway, each with its own
-  Activity entry (a camera already in the group is "Already in <group>" on its step, not a plain Done); after a failure "Run the rest" goes on from the step that failed. The plan itself writes no entry.
+  Activity entry (a camera already in the group is "Already in <group>" on its step, not a plain Done); after a failure of a step "Run the rest" goes on from the step that failed (after a refused check nothing ran, and the button stays). The plan itself writes no entry.
 - `tools\install-assistant.ps1` sets up one computer, elevated: the MSI (`-Msi`), the model checked by its SHA-256 (`-Model`,
   `-ModelSha256`), the Windows build of llama.cpp `-LlamaTag` (b13409; CUDA when an NVIDIA card is found, the zips checked
   against the SHA-256 GitHub lists), all in `%ProgramFiles%\OpenXClient Assistant`, and the scheduled task "OpenXClient
@@ -2972,7 +2988,7 @@ is kept in line with the code (last checked row by row 2026-12-16); keep it ther
   roles as one matrix with the lenses Members and Areas (the overall security of every role, read in the
   background, 6.5) and the role editor (members, overall security, device permissions with origin, group
   permissions, Clear with preview).
-- Reports: roles and users (daily, on demand), camera permissions.
+- Reports: roles and users, camera permissions and the camera report, on schedules (every day, week or month) and on demand (the camera report as a download).
 - Tree with hardware directly under the recorder, device groups, multi-select, context menus, drag and
   drop.
 - Hardware: add wizard with manual scan and Express scan (the

@@ -5,6 +5,7 @@ import { get, post, put, del, download } from './api.js';
 import { S, now, user, group, groupsOf, membershipsOf, warningsOf, schedulesOf, groupUseText, isAdminUser, isOffShift, isDisabled, onShift, reloadAll, reloadLocal, refreshStatus } from './state.js';
 import { run, chip, menuAt, formDialog, confirmDialog, keepFocus, working, pager, tableComfort, filterMenu, faces, said, tag, tags, rowKeys } from './ui.js';
 import { go } from './nav.js';
+import { dayWord, firstDay } from './fields.js';
 import { poll } from './status.js';
 import * as dialogs from './dialogs.js';
 
@@ -378,13 +379,36 @@ function dayHeading(d, today) {
   return n === 0 ? 'Today' : n === 1 ? 'Yesterday' : whenText(d, d.getFullYear() === today.getFullYear() ? 'weekday' : 'dayLong');
 }
 
+/** The reports a schedule writes, by the word the service keeps for each. */
+export const SCHEDULED = { users: 'Roles and users', cameraPermissions: 'Camera permissions', cameraPermissionsAll: 'Camera permissions with disabled cameras', cameras: 'Camera report' };
+/** When a schedule writes: "every Monday at 06:00" (the day in the browser's language). */
+export const everyWords = (s) => `${s.every === 'week' ? `every ${dayWord(s.day % 7, 'long')}` : s.every === 'month' ? `every month on day ${s.day}` : 'every day'} at ${s.time}`;
+
+/** The dialog of a new or changed schedule; `save(schedule)` writes it and shows the page with it. */
+function scheduleDialog(s, save) {
+  const report = h('ak-select', { label: 'Report', value: s?.report || 'users' }, Object.entries(SCHEDULED).map(([v, text]) => h('option', { value: v }, text)));
+  const every = h('ak-select', { label: 'Every', value: s?.every || 'day' }, [['day', 'Day'], ['week', 'Week'], ['month', 'Month']].map(([v, text]) => h('option', { value: v }, text)));
+  const days = Array.from({ length: 7 }, (_, i) => (firstDay() + i) % 7); // 0 Sunday, from the first day of the browser's week
+  const weekday = h('ak-select', { label: 'Day of the week', value: String(s?.every === 'week' ? s.day : 1) }, days.map((d) => h('option', { value: String(d || 7) }, dayWord(d, 'long'))));
+  const monthDay = h('ak-select', { label: 'Day of the month', value: String(s?.every === 'month' ? s.day : 1) }, Array.from({ length: 28 }, (_, i) => h('option', { value: String(i + 1) }, String(i + 1))));
+  const time = h('ak-date', { type: 'time', label: 'At', value: s?.time || '06:00' });
+  const show = () => { weekday.hidden = every.value !== 'week'; monthDay.hidden = every.value !== 'month'; };
+  every.addEventListener('change', show);
+  show();
+  const day = () => (every.value === 'week' ? Number(weekday.value) : every.value === 'month' ? Number(monthDay.value) : 0);
+  return formDialog({ title: s ? 'Change the scheduled report' : 'Schedule a report', body: [report, every, weekday, monthDay, time],
+    primary: { label: s ? 'Save' : 'Schedule', run: () => save({ id: s?.id || '', report: report.value, every: every.value, day: day(), time: time.value || '06:00', enabled: s ? s.enabled : true }) } });
+}
+
 export function reportsPage(main, { chrome }) {
   const runNow = h('button', { class: 'pill primary', type: 'button' }, 'Run now');
   const cancel = h('button', { class: 'pill', type: 'button', hidden: true }, 'Cancel');
   const own = S.admin; // the settings, a run and a deletion: administrators only. Everyone reads and downloads.
   chrome({ title: 'Reports', icon: 'chart', actions: own ? [cancel, runNow] : [] });
-  const on = h('ak-switch', { label: 'Daily report' });
-  const time = h('ak-date', { type: 'time', 'aria-label': 'At' });
+  const add = h('button', { class: 'pill small', type: 'button', hidden: !own }, 'Add');
+  const schedules = h('div', { class: 'rp-schs' });
+  let kept = []; // the schedules as the service has them
+  let shown = ''; // what the rows of the schedules were built of
   const keep = h('ak-number', { min: 1, max: 365, step: 1, unit: 'days', 'aria-label': 'Keep for' });
   let folderNow = ''; // empty: the service's own folder
   let folderDefault = '';
@@ -399,13 +423,11 @@ export function reportsPage(main, { chrome }) {
   let timer = null;
   let built = false;
   let listed = ''; // the reports the list was built of
-  const nameOf = (x) => (x.cameraPermissions ? `Camera permissions${x.disabledCameras === true ? ' with disabled cameras' : x.disabledCameras === false ? ' without disabled cameras' : ''}` : 'Roles and users');
+  const nameOf = (x) => (x.kind === 'status' ? 'Camera report' : x.cameraPermissions ? `Camera permissions${x.disabledCameras === true ? ' with disabled cameras' : x.disabledCameras === false ? ' without disabled cameras' : ''}` : 'Roles and users');
   const file = (x, kind, label) => (x[kind] ? h('a', { class: 'pill small rp-file', href: `api/reports/${x.id}/${kind}`, download: true, 'data-tip': size(x[kind]), 'aria-label': `${label}, ${size(x[kind])}` }, icon('download'), label) : null);
 
   const paint = (r) => {
     if (!built || !main.contains(document.activeElement)) {
-      on.checked = r.settings.enabled;
-      time.value = r.settings.time;
       keep.value = r.settings.keepDays;
       keep.setAttribute('max', r.maxKeepDays);
       built = true;
@@ -419,11 +441,26 @@ export function reportsPage(main, { chrome }) {
     runNow.disabled = r.running;
     runCameras.disabled = r.running;
     cancel.hidden = !r.canCancel;
-    for (const el of [on, time, keep]) el.toggleAttribute('disabled', !own);
+    keep.toggleAttribute('disabled', !own);
+    kept = r.settings.schedules || [];
+    add.disabled = kept.length >= r.schedulesAtMost;
+    const look = JSON.stringify([kept, r.nextOf]);
+    if (look !== shown) {
+      shown = look;
+      fill(schedules, kept.length ? kept.map((x) => {
+        const on = h('ak-switch', { checked: x.enabled, 'aria-label': `${SCHEDULED[x.report]} ${everyWords(x)}`, disabled: !own });
+        on.addEventListener('change', () => saveSchedules(kept.map((y) => (y.id === x.id ? { ...y, enabled: !!on.checked } : y)), on.checked ? 'Scheduled report switched on' : 'Scheduled report switched off'));
+        const next = r.nextOf?.[x.id];
+        return h('div', { class: 'rp-sch', tabindex: '0', dataset: { id: x.id, name: `${SCHEDULED[x.report]} ${everyWords(x)}` } },
+          icon(x.report === 'users' ? 'shield' : 'camera'),
+          h('span', { class: 'grow' }, h('span', { class: 'title' }, SCHEDULED[x.report]), h('span', { class: 'sub' }, everyWords(x))),
+          h('span', { class: 'sec rp-time' }, x.enabled && next ? `Next ${short(wall(next))}` : ''),
+          on);
+      }) : h('span', { class: 'sec' }, 'No scheduled reports'));
+    }
     fill(state, r.cancelling ? said('hourglass', 'Cancelling', 'warn')
       : r.running ? said('hourglass', r.total ? `Writing ${Math.round((r.done / r.total) * 100)} %` : 'Writing')
-        : r.lastError ? said('error', r.lastError, 'bad')
-          : r.settings.enabled && r.next ? h('span', { class: 'sec' }, `Next ${short(wall(r.next))}`) : null);
+        : r.lastError ? said('error', r.lastError, 'bad') : null);
     // The reports by the day they were written, newest first.
     const today = now();
     const days = [];
@@ -436,7 +473,7 @@ export function reportsPage(main, { chrome }) {
     // Every reading of a running report comes here: the rows are built again only when they changed, so none goes under a press.
     const rows = JSON.stringify([r.reports, isoDay(today)]);
     if (rows !== listed) fill(list, days.length ? days.map((d) => h('section', { class: 'rp-day' }, h('div', { class: 'cap' }, d.head), h('div', { class: 'rp-rows' }, d.rows.map(([x, at]) => h('div', { class: 'rp-row', tabindex: '0', dataset: { id: x.id, name: nameOf(x) } },
-      icon(x.cameraPermissions ? 'camera' : 'shield'),
+      icon(x.kind === 'users' ? 'shield' : 'camera'),
       h('span', { class: 'title' }, nameOf(x)),
       h('span', { class: 'sec rp-time' }, at ? whenText(at, 'minute') : x.id),
       h('span', { class: 'rp-files' }, file(x, 'pdf', 'PDF'), file(x, 'xlsx', 'Excel'), file(x, 'csv', 'CSV'))))))) : empty('No reports yet'));
@@ -454,10 +491,22 @@ export function reportsPage(main, { chrome }) {
     clearTimeout(timer);
     if (running && main.isConnected) timer = setTimeout(follow, 3000);
   });
-  const save = () => own && run(async () => paint(await put('reports/settings', { enabled: on.checked, time: time.value || '06:00', keepDays: Number(keep.value) || 365, folder: folderNow })), 'Report settings saved');
-  on.addEventListener('change', save);
-  time.addEventListener('change', (e) => { if (e.target === time && time.value) save(); });
+  const body = (list) => ({ schedules: list, keepDays: Number(keep.value) || 365, folder: folderNow });
+  const save = () => own && run(async () => paint(await put('reports/settings', body(kept))), 'Report settings saved');
+  // A refusal puts the switch back: the rows are drawn again from what the service has.
+  const saveSchedules = async (list, done) => { if (!(await run(async () => paint(await put('reports/settings', body(list))), done))) { shown = ''; run(load); } };
   keep.addEventListener('change', save);
+  add.addEventListener('click', () => scheduleDialog(null, async (x) => paint(await put('reports/settings', body([...kept, x])))));
+  const change = (row) => {
+    const x = kept.find((y) => y.id === row.dataset.id);
+    if (x) scheduleDialog(x, async (y) => paint(await put('reports/settings', body(kept.map((z) => (z.id === x.id ? y : z))))));
+  };
+  const unschedule = async (row) => {
+    const name = row.dataset.name;
+    if (await confirmDialog('No more reports are written by it. The reports it wrote stay.', { title: `Delete the schedule “${name}”?`, ok: 'Delete schedule', danger: true, run: async () => paint(await put('reports/settings', body(kept.filter((y) => y.id !== row.dataset.id)))) })) toast(`Deleted schedule “${name}”`, { kind: 'ok' });
+  };
+  schedules.addEventListener('click', (e) => { const row = own && !e.target.closest('ak-switch') && e.target.closest('.rp-sch'); if (row) change(row); });
+  rowKeys(schedules, '.rp-sch', own ? { open: change, menu: (row, x, y) => menuAt(x, y, [{ label: 'Change…', icon: 'edit', run: () => change(row) }, { sep: true }, { label: 'Delete schedule…', icon: 'trash', danger: true, key: 'Del', run: () => unschedule(row) }], row.dataset.name), del: unschedule } : {});
   choose.addEventListener('click', async () => {
     const picked = await pickFolder(folderNow || folderDefault, folderDefault);
     if (picked === null) return;
@@ -477,8 +526,8 @@ export function reportsPage(main, { chrome }) {
   const control = (iconName, title, sub, end, ...rest) => h('div', { class: 'rp-ctl' }, h('div', { class: 'lc-head' }, round(iconName), h('span', { class: 'grow' }, h('span', { class: 'title' }, title), sub), end), ...rest);
   fill(main, h('div', { class: 'rp' },
     h('div', { class: 'rp-ctls' },
-      control('history', 'Daily report', h('span', { class: 'sub' }, 'Roles and users'), on,
-        h('div', { class: 'rp-line' }, h('span', { class: 'sec' }, 'At'), time, h('span', { class: 'sec' }, 'Keep for'), keep), state),
+      h('div', { class: 'rp-ctl rp-wide' }, h('div', { class: 'lc-head' }, round('history'), h('span', { class: 'grow' }, h('span', { class: 'title' }, 'Scheduled reports')), add),
+        schedules, h('div', { class: 'rp-line' }, h('span', { class: 'sec' }, 'Keep reports for'), keep), state),
       control('folder', 'Folder', folderText, choose, folderState),
       own ? control('camera', 'Camera permissions', null, runCameras, h('div', { class: 'rp-line' }, withDisabled)) : null),
     list));

@@ -7,6 +7,15 @@ short line in plain words (what the user gets, not how).
 
 ## [Unreleased]
 
+### Added
+
+- Scheduled reports: roles and users, camera permissions (with or without disabled cameras) and the camera report, every day, every week on a day or every month on a day, at a time, into the report folder. The Reports page lists them, adds, changes, switches and deletes them. The daily report of before is the first schedule.
+- The assistant schedules a report ("every Monday at 7 save the camera report to D:\Reports"); its plan names the report, how often, the time and the folder before Run.
+
+### Changed
+
+- The assistant takes "All non administrators" and "All non-admins" as it takes "All non-administrators", refuses a rename to the name a camera has, and shows "Run the rest" only once a step has run.
+
 ### Removed
 
 - The smart bar command Assistant, which opened the separate XProtect Assistant app; "Ask the assistant…" stays.

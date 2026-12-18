@@ -75,7 +75,7 @@ It is not signed. Check it against the checksum of the release; see
 ## Why does OpenXClient need a service account when I sign in with my own?
 
 Because some things run when nobody is signed in: above all the work schedules, which activate and deactivate
-users at every shift, and the daily report. What you change yourself always goes with your own login. All it does:
+users at every shift, and the scheduled reports. What you change yourself always goes with your own login. All it does:
 [The service account](../../start/signing-in/#the-service-account).
 
 ## Where are passwords stored?

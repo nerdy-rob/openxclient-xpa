@@ -340,6 +340,16 @@ async fn run(args: Vec<String>, stop: impl std::future::Future<Output = ()> + Se
             std::process::exit(1);
         }
     });
+    let status = Arc::downgrade(&state);
+    reports.camera_report_from(Box::new(move || {
+        let status = status.clone();
+        Box::pin(async move {
+            match status.upgrade() {
+                Some(app) => api::camera_report_file(&app).await,
+                None => Vec::new(),
+            }
+        })
+    }));
     tokio::spawn(reports.run());
     tokio::spawn(sysstatus::run(state.clone()));
     tokio::spawn(api::keep_tidy(state.clone()));

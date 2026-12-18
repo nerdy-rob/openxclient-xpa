@@ -30,7 +30,13 @@ whether the question waits for others or is being answered. Closing the dialog c
 - enable, disable and rename cameras,
 - add cameras to a camera group and take them out,
 - add users to a role and take them out,
-- let basic users sign in, or stop them.
+- let basic users sign in, or stop them,
+- download the camera report,
+- set the frame rate of cameras,
+- rename several cameras by a pattern, in which `{name}` is the old name and `{n}` counts from 1,
+- make a role for live view, playback or export,
+- schedule a [report](../../guide/reports/) (administrators): which report, every day, week or month, the time and the
+  folder are shown before **Run**.
 
 What it cannot do, it says in one sentence. A plan that only shows something runs at once.
 

@@ -2692,13 +2692,26 @@ async fn remove_group_members(State(app): State<App>, Extension(Who(who)): Exten
 
 // ---------- reports
 
+/// The camera report as a scheduled run writes it: every camera the service account sees, the
+/// status asked anew first.
+pub async fn camera_report_file(app: &AppState) -> Vec<u8> {
+    app.sysstatus.refresh().await;
+    logcsv::camera_report(&app.sysstatus.report(None))
+}
+
 async fn reports(State(app): State<App>) -> R {
     Ok(Json(app.reports.overview()))
 }
 
 async fn put_report_settings(State(app): State<App>, Extension(Who(who)): Extension<Who>, Json(settings): Json<crate::report::ReportSettings>) -> R {
-    app.reports.save_settings(&settings).map_err(bad)?;
-    app.store.audit(&who, "Settings", &format!("Daily report {} at {}, kept {} days, in {}", if settings.enabled { "on" } else { "off" }, settings.time, settings.keep_days, app.reports.dir().display()), true);
+    if let Err(e) = app.reports.save_settings(&settings) {
+        note_refused(&app, &who, "Report settings changed", "Reports", &e);
+        return Err(bad(e));
+    }
+    let kept = app.reports.settings();
+    let schedules: Vec<String> = kept.schedules().iter().map(|s| s.words()).collect();
+    let schedules = if schedules.is_empty() { "no scheduled reports".to_string() } else { schedules.join("; ") };
+    app.store.audit(&who, "Report settings changed", &format!("{schedules}; kept {} days, in {}", kept.keep_days, app.reports.dir().display()), true);
     Ok(Json(app.reports.overview()))
 }
 
