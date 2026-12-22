@@ -27,6 +27,92 @@ The website and the user guide are at `https://cacsjep.github.io/openxclient/`, 
 (Astro Starlight); the installed product carries the same pages offline behind **Documentation** in the menu at
 the top right.
 
+## This fork: OpenXClient Assistant
+
+> **0.3.0 is on its way.** This page already describes it; until it is published, the newest download is the
+> latest beta under Releases, and the files named here are on the branch
+> [`claude/project-thread-hlkc95`](https://github.com/nerdy-rob/openxclient-xpa/tree/claude/project-thread-hlkc95).
+
+This repository is a fork of [OpenXClient](https://github.com/Cacsjep/openxclient) 0.2.0 by Cacsjep and the
+OpenXClient contributors. All credit for OpenXClient itself goes to them: everything else on this page describes
+OpenXClient as it is there. This fork adds an assistant that understands plain questions, more reports and health
+checks, and a few changes to existing pages, listed below. It is not affiliated with the OpenXClient maintainers or
+with Milestone Systems. The added code is MIT like the rest; every change is also in [CHANGELOG.md](CHANGELOG.md).
+
+**Download:** the [releases of this repository](https://github.com/nerdy-rob/openxclient-xpa/releases). The zip
+`OpenXClient-Assistant-<version>-win-x64.zip` holds the installer, the assistant's model, its licence and
+`Install.cmd`, which sets up both on one computer. The installer is not signed: check the download against
+`SHA256SUMS.txt` of the same release.
+
+### Added
+
+**The assistant.** Press Ctrl+K, type a question in your own words and choose "Ask the assistant". A small
+language model running on the computer of the OpenXClient service answers with a plan of steps. You see every step,
+with the cameras, users or groups it found by name, and nothing changes until you press Run. The steps then run
+through the normal OpenXClient pages with your own Milestone login, so Milestone still decides what you may do, and
+each change is in Activity and in Milestone's audit log as usual.
+
+- It can show cameras, camera groups and views, open alarms and pages, switch cameras on and off, rename cameras
+  (also several at once by a pattern such as `Site A {n}`), put cameras into camera groups and take them out, add
+  and remove users of roles and user groups, allow or stop basic users from signing in, set the frame rate of
+  cameras, make a role with the rights live, archive or export, download the camera report and schedule reports.
+- It answers how the system is at once, without a Run: which cameras are offline, not recording or have recording
+  switched off, which storages are nearly full, which recording servers are not connected.
+- It is careful: the whole plan is checked before the first step runs (a frame rate the camera does not take, two
+  cameras with one new name, a role that exists already), it never puts users into an administrator role, and what
+  it cannot do it refuses in a sentence.
+- Nothing leaves the computer: the model runs in llama.cpp's server on the same machine as OpenXClient, and an
+  administrator turns it on under Connection › Assistant. Without it, OpenXClient works exactly as before.
+- The model is a fine-tune of [Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) (Apache License 2.0; the licence
+  travels with it as `MODEL-LICENSE.txt`). It answers in one to two seconds on a graphics card, and more slowly on
+  a processor alone. In its own test it gets 77 of 79 questions right.
+
+**Scheduled reports.** Roles and users, camera permissions (with or without disabled cameras), the camera report and
+every health report below, written every day, every week on a chosen day or every month on a chosen day, at a set
+time, into a folder of the service's computer. The Reports page lists the schedules, and you can add, change, switch
+off and delete them there or ask the assistant ("every Monday at 7 save the camera report to D:\Reports").
+
+**Health reports**, as CSV files you can open in Excel, written at once or on a schedule:
+
+| Report | What it shows |
+| --- | --- |
+| Storage | Every storage and archive with its size, how much is used and free, and how long it keeps recordings. |
+| Recording servers | Each server with its state, version, cameras online and offline, and bit rate. |
+| Disabled devices | Every switched-off hardware, camera, microphone, speaker, input, output and metadata device. |
+| Device counts | Per recording server: hardware and cameras, switched off, online, offline, not licensed and recording. |
+| Open alarms | The alarms not yet closed, with state, priority and who has them. |
+| Retention check | Per camera, how many days of recordings it really holds against what its storage promises, and cameras that recorded nothing in the last 24 hours. |
+| Security check | Hardware reached over plain HTTP, with a password not changed for a year or never, or whose firmware Milestone does not know. |
+| Models and firmware | Hardware grouped by maker, model and firmware, to see where one model runs several versions. |
+| Naming check | Camera names that do not follow your pattern (such as `CAM-###-*`), and names two cameras share. |
+| Camera clocks | Cameras whose pictures carry a time more than 5 seconds off, seen while they were watched live. |
+
+**Saved alarm filters.** In the alarm list of the Viewing mode, save a state and a search under a name and put them
+back with one press (up to 20, kept in your browser).
+
+**One-step installation.** `Install.cmd` in the zip (`tools/install-assistant.ps1`) installs OpenXClient, the model
+and llama.cpp's server on one computer, checks every download against its checksum, and starts the assistant's
+helper with Windows. `-Remove` takes the helper away again.
+
+### Changed
+
+- **Overview:** the Cameras card has two more entries, "Online, not recording now" (normal for cameras that record
+  on motion) and "Recording switched off" (a warning), each opening the list of those cameras; the cameras figure
+  counts the ones with recording off.
+- **Camera report:** a column "Recording switched on".
+- **Reports page:** the one daily report of roles and users became the first of the scheduled reports (your old
+  time is kept); the page refreshes every 20 seconds while it is open, so reports written meanwhile appear.
+- **Smart bar:** "Ask the assistant…" and "Ask the assistant: …" for what you typed, only while the assistant is
+  set up.
+- **Connection page:** a section Assistant, where an administrator enters the address of the helper.
+
+### Not changed
+
+Signing in, roles and permissions, live view, playback, export, rules and everything else work as in OpenXClient
+0.2.0. Who signs in needs a role in Milestone that allows Connect and Read under Management Server, as there; without
+it the sign-in says so. The fork supports Milestone XProtect 2026 like OpenXClient, and its reports were also tried
+on XProtect 2025 R3.
+
 ## Why
 
 - **In the browser.** One service for everybody; nothing on the administrator's computer.
