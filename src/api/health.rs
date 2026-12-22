@@ -5,6 +5,7 @@
 //! `log::scrub` and `csv_cell`.
 
 use super::*;
+use chrono::Datelike;
 
 type Rows = Vec<Vec<String>>;
 
@@ -265,7 +266,7 @@ async fn devices(app: &AppState) -> Result<Vec<Device>, String> {
                 address: h["address"].as_str().unwrap_or("").to_string(),
                 model: h["model"].as_str().unwrap_or("").to_string(),
                 enabled: h["enabled"].as_bool().unwrap_or(true),
-                password_ms: h["passwordLastModified"].as_str().and_then(|t| DateTime::parse_from_rfc3339(t).ok()).map(|t| t.timestamp_millis()),
+                password_ms: password_changed(&h["passwordLastModified"]),
                 firmware: settings.as_ref().and_then(|s| s["hardwareDriverSettings"]["firmwareVersion"].as_str()).unwrap_or("").trim().to_string(),
                 cameras: cameras.iter().filter(|(c, _)| c.hardware_id.eq_ignore_ascii_case(id)).count(),
             });
@@ -273,6 +274,13 @@ async fn devices(app: &AppState) -> Result<Vec<Device>, String> {
     }
     all.sort_by(|a, b| crate::report::natural(&a.name, &b.name));
     Ok(all)
+}
+
+/// When the password of a hardware was changed, as Milestone says it. Measured on 25.3 (2025 R3), 2026-12-22: a
+/// password never changed reads "0001-01-01T00:00:00+00:00"; such a date, and any before 2000, says nothing.
+fn password_changed(v: &Value) -> Option<i64> {
+    let at = DateTime::parse_from_rfc3339(v.as_str()?).ok()?;
+    (at.year() >= 2000).then(|| at.timestamp_millis())
 }
 
 /// What the security check says of one hardware: plain HTTP, an old password, no password date.
@@ -520,6 +528,13 @@ mod tests {
         assert_eq!(retention_state(&Kept { recording_off: true, ..kept(Ok(None), None) }, now).0, "Recording switched off");
         let rows = retention_rows(&[kept(Err("The recording server did not answer in time.".into()), None)], now);
         assert_eq!(rows[1][3..], ["30", "", "", "", "Not asked", "The recording server did not answer in time."]);
+    }
+
+    #[test]
+    fn a_password_never_changed_is_not_an_old_password() {
+        assert_eq!(password_changed(&json!("0001-01-01T00:00:00+00:00")), None);
+        assert_eq!(password_changed(&json!("")), None);
+        assert_eq!(password_changed(&json!("2026-12-01T10:00:00+00:00")), Some(DateTime::parse_from_rfc3339("2026-12-01T10:00:00+00:00").unwrap().timestamp_millis()));
     }
 
     #[test]

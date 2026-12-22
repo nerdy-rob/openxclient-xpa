@@ -2070,6 +2070,8 @@ Administrators; the camera list is filtered to what the caller may read.
 - The security check (`api\health.rs`, a CSV report) names hardware reached over `http://` (by the scheme of `address`;
   [U] whether a driver can use HTTPS while its address says `http`), a `passwordLastModified` older than 365 days or
   missing, and a `firmwareVersion` (`hardwareDriverSettings`) Milestone does not say. Reads only.
+  [M] 25.3 (2025 R3), 2026-12-22: a password never changed reads `passwordLastModified` "0001-01-01T00:00:00+00:00";
+  the check takes a date before 2000 as missing (`password_changed`). The Universal driver's `firmwareVersion` is "NA".
 - [M] Changing the address to another device changes the MAC and the cameras become "unlicensed";
   changing the user name breaks the connection within 10 to 20 s.
 - `ChangePasswordHardware {password, updatePasswordOnDevice}`: [U] "also set on the device" untested.
