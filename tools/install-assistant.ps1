@@ -175,17 +175,29 @@ Register-ScheduledTask -TaskName $TaskName -Action $action -Trigger $trigger -Pr
 Start-ScheduledTask -TaskName $TaskName
 
 # 5. Check
-Say 'Waiting for the helper to load the model'
-$until = (Get-Date).AddSeconds(180)
+# The first start on a new computer may take several minutes (measured 4 to 5.5 on a fresh lab with a T4: the first
+# CUDA set-up, perhaps the virus scanner); later starts take seconds.
+Say 'Waiting for the helper to load the model (the first start can take several minutes)'
+$started = Get-Date
+$said = $started
+$answers = $false
 while ($true) {
     try {
         $h = Invoke-RestMethod "http://127.0.0.1:$Port/health" -TimeoutSec 5
-        if ($h.status -eq 'ok') { break }
+        if ($h.status -eq 'ok') { $answers = $true; break }
     } catch { }
-    if ((Get-Date) -gt $until) { throw "The helper did not answer on port $Port within 3 minutes. Start `"$server`" by hand with the same arguments to see why." }
+    if ((Get-Date) -gt $started.AddMinutes(10)) { break }
+    if ((Get-Date) -gt $said.AddSeconds(30)) {
+        $said = Get-Date
+        Write-Host ("    still loading the model ({0:N0} s)" -f ((Get-Date) - $started).TotalSeconds)
+    }
     Start-Sleep -Seconds 3
 }
-Say "The helper answers on http://127.0.0.1:$Port"
+if ($answers) {
+    Say "The helper answers on http://127.0.0.1:$Port"
+} else {
+    Write-Warning "The helper did not answer on port $Port within 10 minutes. It may still be starting: try http://127.0.0.1:$Port/health in a while. If it never answers, start `"$server`" by hand with the same arguments to see why."
+}
 Write-Host ''
 Write-Host 'Left to do in OpenXClient (https://localhost:5290, or the port given to the installer):'
 Write-Host '  - the first setup, if this is a new installation;'

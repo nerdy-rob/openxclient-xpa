@@ -1389,7 +1389,7 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
 - `tools\install-assistant.ps1` sets up one computer, elevated: the MSI (`-Msi`), the model checked by its SHA-256 (`-Model`,
   `-ModelSha256`), the Windows build of llama.cpp `-LlamaTag` (b13409; CUDA when an NVIDIA card is found, the zips checked
   against the SHA-256 GitHub lists), all in `%ProgramFiles%\OpenXClient Assistant`, and the scheduled task "OpenXClient
-  assistant helper" that runs llama-server as LOCAL SERVICE on 127.0.0.1 at every start; then it waits for `/health`.
+  assistant helper" that runs llama-server as LOCAL SERVICE on 127.0.0.1 at every start; then it waits up to 10 minutes for `/health`, with a line every 30 s (the first start of a new computer took 4 to 5.5 minutes on a fresh lab with a T4 [M], later ones seconds), and when it does not answer it warns and still says what is left to do. `Install.cmd` ends with the exit code of the script.
   `-Remove` takes task and folder away. Without `-Msi` it takes the one `OpenXClient-*-win-x64.msi` beside it. The first setup and the address under Connection › Assistant stay for a person.
 - A release of a `v*` tag carries `OpenXClient-Assistant-<version>-win-x64.zip` (`release.yml`, job `assistant`): the MSI, the model of the
   release `model-round8` of the training repository `<owner>/openxclient-assistant-training` (its `round8.gguf`, put in as `openxclient-assistant-Q4_K_M.gguf` and checked by its SHA-256; the secret `MODEL_TOKEN`

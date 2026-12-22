@@ -8,4 +8,6 @@ if errorlevel 1 (
   exit /b
 )
 powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0install-assistant.ps1"
+set "rc=%errorlevel%"
 pause
+exit /b %rc%
