@@ -19,6 +19,12 @@ short line in plain words (what the user gets, not how).
 - Health reports as CSV files, written now or on a schedule: storage, recording servers, disabled devices, device counts and open alarms.
 - The Overview names cameras that are online but not recording now, and cameras whose recording is switched off; the camera report has a column for it.
 
+### Changed
+
+- The assistant's model is the one of round 8: it answers the health questions and gets more questions right (74 of 79 in the fixed test, against 62 of round 7).
+- The zip of the assistant carries MODEL-LICENSE.txt, the licence of Qwen3-1.7B (Apache 2.0) that the model is made from.
+- The README says what this fork adds to OpenXClient 0.2.0.
+
 ## [0.2.1-beta.2] - 2026-12-18
 
 The second beta of the fork with the assistant ("OpenXClient Assistant beta v0.2"), for testing with a small audience: try it on a test system, not on a production one. The zip OpenXClient-Assistant-…-win-x64.zip carries the round 7 model.

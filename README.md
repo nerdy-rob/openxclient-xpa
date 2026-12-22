@@ -27,6 +27,39 @@ The website and the user guide are at `https://cacsjep.github.io/openxclient/`, 
 (Astro Starlight); the installed product carries the same pages offline behind **Documentation** in the menu at
 the top right.
 
+## This fork: OpenXClient Assistant
+
+This repository is a fork of [Cacsjep/openxclient](https://github.com/Cacsjep/openxclient) 0.2.0. Everything above
+and below describes OpenXClient as it is there; this fork adds the following. Its releases are in
+[this repository's releases](https://github.com/nerdy-rob/openxclient-xpa/releases), with the zip
+`OpenXClient-Assistant-<version>-win-x64.zip` (installer, model and `Install.cmd`).
+
+- **The assistant.** Ask in your own words from the smart bar ("Ask the assistant…"): a small language model that
+  runs on the computer of the service (a llama.cpp server, nothing leaves the computer) answers with a plan of
+  OpenXClient steps, which you check and then run with your own login. It shows cameras, groups and views, opens
+  pages, switches cameras on and off, renames cameras (also several by a pattern), puts cameras into camera
+  groups and takes them out, adds and removes users of roles and user groups, sets the frame rate, makes a role
+  with the rights live, archive or export, downloads the camera report and schedules reports. It never puts
+  users into an administrator role, and what it cannot do it refuses in a sentence.
+- **Health answers.** The assistant also answers how the system is, at once and without a Run: which cameras are
+  offline, not recording or have recording switched off, which storages are nearly full, which recording servers
+  are not connected.
+- **Scheduled reports.** Roles and users, camera permissions, the camera report and every health report, every
+  day, every week on a day or every month on a day, into a local folder.
+- **Health reports** as CSV, written now or on a schedule: storage, recording servers, disabled devices, device
+  counts, open alarms, the retention check (days of recordings each camera holds against what its storage
+  promises), the security check (hardware over HTTP, old passwords, unknown firmware), models and firmware, the
+  naming check (camera names against a pattern such as `CAM-###-*`, and names used twice) and camera clocks.
+- **Overview:** cameras that are online but not recording now, and cameras whose recording is switched off.
+- **Saved alarm filters:** a state and a search of the alarm list under a name.
+- `tools/install-assistant.ps1` (and `Install.cmd` in the zip) installs OpenXClient, the model and llama.cpp's
+  server on one computer and starts the helper with Windows.
+
+The model is a fine-tune of [Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) (Apache License 2.0; the licence
+travels with it as `MODEL-LICENSE.txt`). This fork is not affiliated with the OpenXClient project's maintainers or
+with Milestone Systems; the code added here is MIT like the rest. The changes are listed in
+[CHANGELOG.md](CHANGELOG.md).
+
 ## Why
 
 - **In the browser.** One service for everybody; nothing on the administrator's computer.
