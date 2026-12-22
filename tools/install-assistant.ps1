@@ -40,7 +40,7 @@ param(
     [string] $Msi,
     [string] $Model,
     # SHA-256 of the model of the release "model-round8" of the training repository; give another for another model.
-    [string] $ModelSha256 = 'd4aef94fb72399081e3e41a0be5b67ad9815e920476b47cbd97e8de8a9ed1f2f',
+    [string] $ModelSha256 = '589911d66e40dd9cc3f4e7fd54db70020a56126c30bdbfb52111fd8aa24e0aeb',
     [string] $Folder = (Join-Path $env:ProgramFiles 'OpenXClient Assistant'),
     [ValidateRange(1, 65535)] [int] $Port = 8080,
     [ValidateSet('auto', 'cpu', 'cuda')] [string] $Gpu = 'auto',

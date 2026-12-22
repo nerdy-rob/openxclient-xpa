@@ -323,7 +323,7 @@ jobs:
           set -euo pipefail
           gh release download model-round8 --repo "$MODEL_REPO" --pattern round8.gguf --dir bundle
           mv bundle/round8.gguf bundle/openxclient-assistant-Q4_K_M.gguf
-          echo 'd4aef94fb72399081e3e41a0be5b67ad9815e920476b47cbd97e8de8a9ed1f2f  bundle/openxclient-assistant-Q4_K_M.gguf' | sha256sum -c -
+          echo '589911d66e40dd9cc3f4e7fd54db70020a56126c30bdbfb52111fd8aa24e0aeb  bundle/openxclient-assistant-Q4_K_M.gguf' | sha256sum -c -
       - name: The zip
         run: |
           set -euo pipefail
