@@ -294,10 +294,9 @@ jobs:
   # The zip of the assistant (this fork): the MSI, the model of the training repository's release model-round8 (its
   # SHA-256 as in tools/install-assistant.ps1), install-assistant.ps1, Install.cmd and the model's licence. The training repository may be
   # private: then the secret MODEL_TOKEN (read-only, contents of that repository) fetches it. Stored, not compressed:
-  # the model does not compress.
+  # the model does not compress. A dry run builds it too, as an artifact only.
   assistant:
     name: assistant zip
-    if: github.event_name == 'push'
     needs: installer
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -310,6 +309,7 @@ jobs:
           sparse-checkout: |
             tools/install-assistant.*
             tools/MODEL-LICENSE.txt
+            Cargo.toml
           sparse-checkout-cone-mode: false
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -327,7 +327,9 @@ jobs:
       - name: The zip
         run: |
           set -euo pipefail
-          version="${GITHUB_REF_NAME#v}"
+          # A tag names the version; a dry run takes it from Cargo.toml.
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"
+          else version="$(sed -n 's/^version *= *"\(.*\)"/\1/p' Cargo.toml | head -1)"; fi
           cp tools/install-assistant.ps1 bundle/
           cp tools/install-assistant.cmd bundle/Install.cmd
           cp tools/MODEL-LICENSE.txt bundle/

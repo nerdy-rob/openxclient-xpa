@@ -3325,7 +3325,8 @@ signing, review of the "not planned" rows of the feature table.
   install test by hand and the settings the repository on GitHub needs. Follow it; do not improvise a release. The version is `0.3.0` (the fork's first public release, "OpenXClient Assistant 0.3.0") (`Cargo.toml`, with
   `license = "MIT"` and the repository address).
 - `release.yml`: tests, documentation, installer, release; started by hand it is a dry run that builds, installs
-  and removes the MSI on the runner and publishes nothing. The MSI is unsigned; say so in release notes.
+  and removes the MSI on the runner, builds the assistant's zip as the artifact `assistant-zip` (7 days) and publishes
+  nothing. The MSI is unsigned; say so in release notes.
 - `CHANGELOG.md` gets an entry with every user-visible change.
 - `site\` builds the public website (`pages.yml`: on every push to `main` that changes `site/` or
   `CHANGELOG.md`, after every release, and by hand) and the offline copy in `web\docs\` that the product carries (section 3). Help texts live there, not
