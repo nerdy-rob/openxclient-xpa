@@ -2713,15 +2713,12 @@ async fn put_report_settings(State(app): State<App>, Extension(Who(who)): Extens
 }
 
 /// Starts a report and answers at once; the page asks how far it is. For administrators only, and
-/// written with the login of the service, as the daily report is. "?kind=cameras" writes the
-/// camera permissions instead of the roles and users, with "&disabled=1" also for the cameras
-/// that are switched off; another word of `report::CSV_REPORTS` writes that CSV report.
+/// written with the login of the service, as the daily report is. "?kind=cameraPermissions" writes
+/// the camera permissions instead of the roles and users, with "&disabled=1" also for the cameras
+/// that are switched off; a word of `report::CSV_REPORTS` writes that CSV report ("cameras" is the
+/// camera report, as in a schedule).
 async fn run_report(State(app): State<App>, Extension(Who(who)): Extension<Who>, Query(q): Query<HashMap<String, String>>) -> R {
-    let what = match q.get("kind").map(String::as_str) {
-        None | Some("users") => crate::report::What::Users,
-        Some("cameras") => crate::report::What::Cameras { disabled: q.get("disabled").is_some_and(|v| v == "1") },
-        Some(word) => crate::report::What::Csv(crate::report::csv_report(word).ok_or_else(|| bad("This kind of report is not known."))?.0),
-    };
+    let what = report_to_run(q.get("kind").map(String::as_str), q.get("disabled").is_some_and(|v| v == "1")).ok_or_else(|| bad("This kind of report is not known."))?;
     app.conn.need()?;
     app.reports.begin(true).map_err(conflict)?;
     let reports = app.reports.clone();
@@ -2729,6 +2726,15 @@ async fn run_report(State(app): State<App>, Extension(Who(who)): Extension<Who>,
         let _ = reports.generate(&who, what).await;
     });
     Ok(Json(app.reports.overview()))
+}
+
+/// The report `reports/run?kind=` names.
+fn report_to_run(kind: Option<&str>, disabled: bool) -> Option<crate::report::What> {
+    Some(match kind {
+        None | Some("users") => crate::report::What::Users,
+        Some("cameraPermissions") => crate::report::What::Cameras { disabled },
+        Some(word) => crate::report::What::Csv(crate::report::csv_report(word)?.0),
+    })
 }
 
 /// Stops the report that was started with "Run now". The daily report cannot be cancelled.
@@ -3411,6 +3417,15 @@ pub fn routes() -> Router<App> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn write_now_of_the_camera_report_writes_the_camera_report_not_the_permissions() {
+        use crate::report::What;
+        assert_eq!(report_to_run(Some("cameras"), false), Some(What::Csv("cameras")));
+        assert_eq!(report_to_run(Some("cameraPermissions"), true), Some(What::Cameras { disabled: true }));
+        assert_eq!(report_to_run(None, false), Some(What::Users));
+        assert_eq!(report_to_run(Some("nonsense"), false), None);
+    }
 
     #[test]
     fn the_end_line_of_a_route_shows_no_secret_and_no_reason_of_its_address() {

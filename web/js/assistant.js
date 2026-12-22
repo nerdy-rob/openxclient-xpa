@@ -293,7 +293,8 @@ async function run(r, made = new Map()) {
     case 'scheduleReport': {
       const now = await get('reports');
       const folder = currentFolder(s) ? now.settings.folder : String(s.folder).trim();
-      await put('reports/settings', { schedules: [...(now.settings.schedules || []), r.schedule], keepDays: now.settings.keepDays, folder });
+      // Every other setting (the naming pattern among them) is sent back as it was read.
+      await put('reports/settings', { ...now.settings, schedules: [...(now.settings.schedules || []), r.schedule], folder });
       return '';
     }
     case 'createRole': {

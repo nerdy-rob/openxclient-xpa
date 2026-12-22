@@ -534,7 +534,7 @@ export function reportsPage(main, { chrome }) {
     save();
   });
   runNow.addEventListener('click', async () => { if (runNow.classList.contains('busy')) return; runNow.classList.add('busy'); await run(async () => paint(await post('reports/run')), 'Writing the report…'); runNow.classList.remove('busy'); });
-  runCameras.addEventListener('click', async () => { if (runCameras.classList.contains('busy')) return; runCameras.classList.add('busy'); await run(async () => paint(await post(`reports/run?kind=cameras${withDisabled.checked ? '&disabled=1' : ''}`)), 'Writing the camera permissions…'); runCameras.classList.remove('busy'); });
+  runCameras.addEventListener('click', async () => { if (runCameras.classList.contains('busy')) return; runCameras.classList.add('busy'); await run(async () => paint(await post(`reports/run?kind=cameraPermissions${withDisabled.checked ? '&disabled=1' : ''}`)), 'Writing the camera permissions…'); runCameras.classList.remove('busy'); });
   csvKind.addEventListener('change', () => { naming.hidden = csvKind.value !== 'naming'; });
   naming.addEventListener('change', () => { const typed = (naming.value || '').trim(); if (typed !== namingNow) { namingNow = typed; save(); } });
   runCsv.addEventListener('click', async () => { if (runCsv.classList.contains('busy')) return; runCsv.classList.add('busy'); await run(async () => paint(await post(`reports/run?kind=${csvKind.value}`)), 'Writing the report…'); runCsv.classList.remove('busy'); });
