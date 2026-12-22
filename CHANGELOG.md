@@ -7,6 +7,10 @@ short line in plain words (what the user gets, not how).
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-23
+
+The first public release of the fork with the assistant ("OpenXClient Assistant 0.3.0"). The zip OpenXClient-Assistant-…-win-x64.zip holds the installer, the assistant's model of round 8, its licence and Install.cmd. The installer is not signed: check the download against SHA256SUMS.txt.
+
 ### Added
 
 - The assistant answers how the system is: which cameras are offline or not recording, which storages are nearly full, which recording servers are not connected. It can schedule the new reports too.

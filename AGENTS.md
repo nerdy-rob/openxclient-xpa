@@ -3320,7 +3320,7 @@ signing, review of the "not planned" rows of the feature table.
 ## 10. Release, documentation site, offline documentation
 
 - The process is in **`RELEASING.md`**, with the order of a build that carries the documentation, the
-  install test by hand and the settings the repository on GitHub needs. Follow it; do not improvise a release. The version is `0.2.1-beta.2` (the fork's second assistant beta, called "beta v0.2" in its release title and notes) (`Cargo.toml`, with
+  install test by hand and the settings the repository on GitHub needs. Follow it; do not improvise a release. The version is `0.3.0` (the fork's first public release, "OpenXClient Assistant 0.3.0") (`Cargo.toml`, with
   `license = "MIT"` and the repository address).
 - `release.yml`: tests, documentation, installer, release; started by hand it is a dry run that builds, installs
   and removes the MSI on the runner and publishes nothing. The MSI is unsigned; say so in release notes.
