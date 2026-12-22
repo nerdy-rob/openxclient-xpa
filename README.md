@@ -55,6 +55,9 @@ and below describes OpenXClient as it is there; this fork adds the following. It
 - `tools/install-assistant.ps1` (and `Install.cmd` in the zip) installs OpenXClient, the model and llama.cpp's
   server on one computer and starts the helper with Windows.
 
+Who signs in needs a role in Milestone that allows Connect and Read under Management Server, as in upstream
+OpenXClient; without it the sign-in says so.
+
 The model is a fine-tune of [Qwen3-1.7B](https://huggingface.co/Qwen/Qwen3-1.7B) (Apache License 2.0; the licence
 travels with it as `MODEL-LICENSE.txt`). This fork is not affiliated with the OpenXClient project's maintainers or
 with Milestone Systems; the code added here is MIT like the rest. The changes are listed in
