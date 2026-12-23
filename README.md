@@ -90,6 +90,26 @@ back with one press (up to 20, kept in your browser).
 and llama.cpp's server on one computer, checks every download against its checksum, and starts the assistant's
 helper with Windows. `-Remove` takes the helper away again.
 
+### Next release
+
+Not in 0.3.0 yet; built and tried on a lab, and in the next release.
+
+**Camera report page.** Devices › Camera report shows every camera you may see in one table: state, recording
+server, hardware, resolution, frames per second, bit rate, storage its recordings use, whether it records, and how
+long it was down in the last day, week or 30 days. Sort by any column, filter by state, search, download as CSV, and
+press a row to open the camera.
+
+**Camera downtime.** The service checks the cameras once a minute, also while nobody has OpenXClient open, and
+writes down when a camera goes offline and when it is back (kept 90 days). It needs nothing from Milestone's logs, and
+counts from the moment this version is installed. You see it in the camera report and in the report "Camera downtime".
+
+**Alarm figures on the Overview.** A card Alarms with the New, In progress and On hold alarms (each opens the alarm
+list with that filter), the open alarms by priority, those raised in the last day and week, and the oldest New one.
+
+**More answers of the assistant:** which cameras' recordings use the most space, and which cameras were down in the
+last week. **A health report Camera downtime:** every outage of the last 30 days, when it began, when it ended and how
+long it lasted.
+
 ### Changed
 
 - **Overview:** the Cameras card has two more entries, "Online, not recording now" (normal for cameras that record
