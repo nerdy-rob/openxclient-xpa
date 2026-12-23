@@ -1605,16 +1605,17 @@ mod tests {
         let (s, c, r) = (status.clone(), conn.clone(), recorders.clone());
         let supervisor = tokio::spawn(async move { s.supervise(&c, &r).await });
 
-        // Nobody looks: nothing is asked, connected or not.
+        // Nobody looks: a round a minute (for the downtime of cameras). The first ran before the connection,
+        // so nothing was asked, and the next waits its minute.
         conn.connect(ConnectionSettings { server_url: base.clone(), username: "service".into(), password: Some("x".into()), ..Default::default() }).await.unwrap();
         tokio::time::sleep(Duration::from_millis(300)).await;
         assert!(seen.lock().unwrap().is_empty(), "{:?}", seen.lock().unwrap());
-        assert_eq!(status.system(None)["ready"], false);
+        assert!(status.checked_at().is_none(), "a round without a connection is no reading");
 
         // Someone looks: one round, and the answer is there.
         status.touch();
         let ready = async {
-            while status.system(None)["ready"] != true {
+            while status.checked_at().is_none() {
                 tokio::time::sleep(Duration::from_millis(50)).await;
             }
         };
@@ -1672,11 +1673,12 @@ mod tests {
         tokio::time::sleep(Duration::from_millis(500)).await;
         let before = seen.lock().unwrap().len();
 
-        // Nobody has looked for 91 seconds: the next look finds it not ready, and then nothing is asked.
+        // Nobody has looked for 91 seconds: the rounds go on, a minute apart, and ask only what is due (nothing, this soon).
         *status.asked.lock().unwrap() = Instant::now().checked_sub(Duration::from_secs(91));
         status.wake.notify_one();
         tokio::time::sleep(Duration::from_millis(300)).await;
-        assert_eq!(status.system(None)["ready"], false);
+        assert_eq!(status.system(None)["ready"], true);
+        assert!(status.checked_at().is_some());
         assert_eq!(seen.lock().unwrap().len(), before);
         assert_eq!(status.device(C1).unwrap().state, CamState::Online, "what is kept can still be looked up");
         supervisor.abort();
