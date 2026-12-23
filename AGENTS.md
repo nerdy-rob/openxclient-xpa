@@ -1406,7 +1406,7 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   assistant helper" that runs llama-server as LOCAL SERVICE on 127.0.0.1 at every start; then it waits up to 10 minutes for `/health`, with a line every 30 s (the first start of a new computer took 4 to 5.5 minutes on a fresh lab with a T4 [M], later ones seconds), and when it does not answer it warns and still says what is left to do. `Install.cmd` ends with the exit code of the script.
   `-Remove` takes task and folder away. Without `-Msi` it takes the one `OpenXClient-*-win-x64.msi` beside it. The first setup and the address under Connection › Assistant stay for a person.
 - A release of a `v*` tag carries `OpenXClient-Assistant-<version>-win-x64.zip` (`release.yml`, job `assistant`): the MSI, the model of the
-  release `model-round8` of the training repository `<owner>/openxclient-assistant-training` (its `round8.gguf`, put in as `openxclient-assistant-Q4_K_M.gguf` and checked by its SHA-256; the secret `MODEL_TOKEN`
+  release `model-round10` of the training repository `<owner>/openxclient-assistant-training` (its `round10.gguf`, put in as `openxclient-assistant-Q4_K_M.gguf` and checked by its SHA-256; the secret `MODEL_TOKEN`
   reads it while that repository is private), `install-assistant.ps1`, `install-assistant.cmd` as `Install.cmd` and `MODEL-LICENSE.txt` (the model is a fine-tune of Qwen3-1.7B, Apache License 2.0, whose text and the note of the change must travel with it), stored, not compressed.
 - Lines: "assistant asked id chars waiting", "assistant answered id steps ms", "assistant did not answer id ms said",
   "assistant cancelled id"; the question's words are never written. Reading a job is polled (DEBUG).

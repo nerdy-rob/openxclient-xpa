@@ -291,7 +291,7 @@ jobs:
           if-no-files-found: error
           retention-days: 7
 
-  # The zip of the assistant (this fork): the MSI, the model of the training repository's release model-round8 (its
+  # The zip of the assistant (this fork): the MSI, the model of the training repository's release model-round10 (its
   # SHA-256 as in tools/install-assistant.ps1), install-assistant.ps1, Install.cmd and the model's licence. The training repository may be
   # private: then the secret MODEL_TOKEN (read-only, contents of that repository) fetches it. Stored, not compressed:
   # the model does not compress. A dry run builds it too, as an artifact only.
@@ -321,9 +321,9 @@ jobs:
           MODEL_REPO: ${{ github.repository_owner }}/openxclient-assistant-training
         run: |
           set -euo pipefail
-          gh release download model-round8 --repo "$MODEL_REPO" --pattern round8.gguf --dir bundle
-          mv bundle/round8.gguf bundle/openxclient-assistant-Q4_K_M.gguf
-          echo '589911d66e40dd9cc3f4e7fd54db70020a56126c30bdbfb52111fd8aa24e0aeb  bundle/openxclient-assistant-Q4_K_M.gguf' | sha256sum -c -
+          gh release download model-round10 --repo "$MODEL_REPO" --pattern round10.gguf --dir bundle
+          mv bundle/round10.gguf bundle/openxclient-assistant-Q4_K_M.gguf
+          echo 'da1a92fbdcac74ab505518f363502f613fdb5246e5c57aa98d49d08537eee992  bundle/openxclient-assistant-Q4_K_M.gguf' | sha256sum -c -
       - name: The zip
         run: |
           set -euo pipefail

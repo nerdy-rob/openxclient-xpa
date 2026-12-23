@@ -110,6 +110,9 @@ list with that filter), the open alarms by priority, those raised in the last da
 last week. **A health report Camera downtime:** every outage of the last 30 days, when it began, when it ended and how
 long it lasted.
 
+**A newer model (round 10):** 78 of 82 in its own test (round 8 of 0.3.0: 77), and it acts where it should do
+nothing less often (2 of 94 held-out questions, against 7).
+
 ### Changed
 
 - **Overview:** the Cameras card has two more entries, "Online, not recording now" (normal for cameras that record

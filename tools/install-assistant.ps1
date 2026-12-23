@@ -39,8 +39,8 @@
 param(
     [string] $Msi,
     [string] $Model,
-    # SHA-256 of the model of the release "model-round8" of the training repository; give another for another model.
-    [string] $ModelSha256 = '589911d66e40dd9cc3f4e7fd54db70020a56126c30bdbfb52111fd8aa24e0aeb',
+    # SHA-256 of the model of the release "model-round10" of the training repository; give another for another model.
+    [string] $ModelSha256 = 'da1a92fbdcac74ab505518f363502f613fdb5246e5c57aa98d49d08537eee992',
     [string] $Folder = (Join-Path $env:ProgramFiles 'OpenXClient Assistant'),
     [ValidateRange(1, 65535)] [int] $Port = 8080,
     [ValidateSet('auto', 'cpu', 'cuda')] [string] $Gpu = 'auto',
@@ -115,7 +115,7 @@ if ($Model) {
     if ($sum -ne $ModelSha256.ToLowerInvariant()) { throw "The model's SHA-256 is $sum, not $ModelSha256. Download it again." }
     Copy-Item $modelFrom $modelHere -Force
 } elseif (-not (Test-Path $modelHere)) {
-    throw 'Give the model with -Model <file.gguf> (from the release "model-round8" of the training repository).'
+    throw 'Give the model with -Model <file.gguf> (from the release "model-round10" of the training repository).'
 }
 
 # 3. llama.cpp

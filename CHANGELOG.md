@@ -17,6 +17,7 @@ short line in plain words (what the user gets, not how).
 ### Changed
 
 - The system status is checked once a minute while nobody looks at it (for the downtime of cameras).
+- The assistant's model is the one of round 10 (78 of 82 in the fixed test, against 77 of round 8; it acts where it should do nothing 2 times of 94, against 7).
 
 ## [0.3.0] - 2026-12-23
 
