@@ -794,7 +794,7 @@ fn shown_query(query: Option<&str>) -> String {
 
 /// What the page asks for every few seconds: a line only as detail, unless something is off.
 fn polled(method: &Method, path: &str) -> bool {
-    *method == Method::GET && (matches!(path, "/api/status" | "/api/session" | "/api/log" | "/api/log/settings" | "/api/reports" | "/api/exports" | "/api/licenses/devices" | "/api/servers" | "/api/alarms/changes" | "/api/roleeditor/overall") || path.starts_with("/api/status/") || path.starts_with("/api/assistant/"))
+    *method == Method::GET && (matches!(path, "/api/status" | "/api/session" | "/api/log" | "/api/log/settings" | "/api/reports" | "/api/exports" | "/api/licenses/devices" | "/api/servers" | "/api/alarms/changes" | "/api/alarms/figures" | "/api/roleeditor/overall") || path.starts_with("/api/status/") || path.starts_with("/api/assistant/"))
 }
 
 /// Stands before every route. Gives the request its id (the one the page sent, or a new one),
@@ -3368,6 +3368,7 @@ pub fn routes() -> Router<App> {
         .route("/api/events/timeprofiles/{id}/calendar", post(timeprofiles::calendar))
         .route("/api/alarms", get(alarms::list))
         .route("/api/alarms/changes", get(alarms::changes))
+        .route("/api/alarms/figures", get(alarms::figures_of))
         .route("/api/alarms/act", post(alarms::act))
         .route("/api/alarms/people", get(assignees::people))
         .route("/api/alarms/{id}", get(alarms::one))
@@ -3390,6 +3391,7 @@ pub fn routes() -> Router<App> {
         .route("/api/status/devices", get(crate::sysstatus::get_devices))
         .route("/api/status/devices/{id}", get(crate::sysstatus::get_device))
         .route("/api/status/cameras/csv", get(logcsv::cameras))
+        .route("/api/status/downtime", get(crate::downtime::get))
         .route("/api/status/refresh", post(crate::sysstatus::post_refresh))
         .route("/api/live/{camera}", get(live_view))
         .route("/api/walls", get(walls::list).post(walls::create))

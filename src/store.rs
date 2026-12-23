@@ -80,7 +80,9 @@ impl Store {
              CREATE TABLE IF NOT EXISTS work_schedules(id TEXT PRIMARY KEY, json TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS views(id TEXT PRIMARY KEY, json TEXT NOT NULL);
              CREATE TABLE IF NOT EXISTS open_tasks(id TEXT PRIMARY KEY, what TEXT NOT NULL, time TEXT NOT NULL);
-             CREATE TABLE IF NOT EXISTS walls(id TEXT PRIMARY KEY, json TEXT NOT NULL);",
+             CREATE TABLE IF NOT EXISTS walls(id TEXT PRIMARY KEY, json TEXT NOT NULL);
+             CREATE TABLE IF NOT EXISTS downtime(id INTEGER PRIMARY KEY AUTOINCREMENT, camera TEXT NOT NULL, name TEXT NOT NULL, recorder TEXT NOT NULL, reason TEXT NOT NULL, began INTEGER NOT NULL, ended INTEGER, cut INTEGER NOT NULL DEFAULT 0);
+             CREATE INDEX IF NOT EXISTS downtime_began ON downtime(began);",
         )
         .map_err(|e| format!("Cannot set up the database: {e}"))?;
         // What later versions added to a table that is there already.
@@ -135,6 +137,40 @@ impl Store {
         let done = self.db().execute(&format!("DELETE FROM {table} WHERE lower(id) = ?1"), params![id.to_string()]);
         self.count(table);
         wrote(what, done)
+    }
+
+    // ---------- downtime of cameras (downtime.rs)
+
+    /// The outages that have not ended, as (row id, camera id in small letters).
+    pub fn open_outages(&self) -> Vec<(i64, String)> {
+        let db = self.db();
+        let Ok(mut q) = db.prepare("SELECT id, camera FROM downtime WHERE ended IS NULL") else { return vec![] };
+        q.query_map([], |r| Ok((r.get(0)?, r.get(1)?))).map(|rows| rows.flatten().collect()).unwrap_or_default()
+    }
+
+    pub fn try_begin_outage(&self, o: &crate::downtime::Outage) -> Result<(), String> {
+        let done = self.db().execute("INSERT INTO downtime(camera, name, recorder, reason, began) VALUES(?1, ?2, ?3, ?4, ?5)", params![o.camera, o.name, o.recorder, o.reason, o.began]);
+        wrote("an outage of a camera", done)
+    }
+
+    /// Ends an outage. `cut`: the service did not see its end (it was stopped meanwhile).
+    pub fn try_end_outage(&self, id: i64, ended: i64, cut: bool) -> Result<(), String> {
+        let done = self.db().execute("UPDATE downtime SET ended = ?1, cut = ?2 WHERE id = ?3 AND ended IS NULL", params![ended, cut, id]);
+        wrote("the end of an outage of a camera", done)
+    }
+
+    /// Every outage that overlaps the time from `from` on (milliseconds), oldest first, at most `most`.
+    pub fn outages_since(&self, from: i64, most: usize) -> Vec<crate::downtime::Outage> {
+        let db = self.db();
+        let Ok(mut q) = db.prepare("SELECT camera, name, recorder, reason, began, ended, cut FROM downtime WHERE ended IS NULL OR ended >= ?1 ORDER BY began LIMIT ?2") else { return vec![] };
+        q.query_map(params![from, most as i64], |r| Ok(crate::downtime::Outage { camera: r.get(0)?, name: r.get(1)?, recorder: r.get(2)?, reason: r.get(3)?, began: r.get(4)?, ended: r.get(5)?, cut: r.get::<_, i64>(6)? != 0 }))
+            .map(|rows| rows.flatten().collect())
+            .unwrap_or_default()
+    }
+
+    /// Forgets outages that ended before `before` (milliseconds).
+    pub fn forget_outages_before(&self, before: i64) {
+        let _ = wrote("the tidy-up of old outages", self.db().execute("DELETE FROM downtime WHERE ended IS NOT NULL AND ended < ?1", params![before]));
     }
 
     // ---------- views of the Viewing mode

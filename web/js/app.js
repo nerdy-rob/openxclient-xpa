@@ -17,6 +17,7 @@ import { rolePage } from './role.js';
 import * as dialogs from './dialogs.js';
 import { workPage, workList } from './work.js';
 import { statusPage, recorderPage, whenRecordersChange, watchTree, stopTree, tell } from './status.js';
+import { cameraReportPage } from './camreport.js';
 import { cameraPage, hardwarePage } from './device.js';
 import { devicePage } from './devicepage.js';
 import { deviceKindPage, deviceGroupPage, whenGroupsChange, reloadGroups } from './devadmin.js';
@@ -380,7 +381,7 @@ function route(key) {
   // What OpenXClient keeps itself (user groups, work schedules, reports, Activity, the log, the connection) is for administrators: the others have no such page.
   if (key.startsWith('work:')) return S.admin ? [workPage, key.slice(5)] : [overview, ''];
   if (key.startsWith('mslog:')) return [pages.milestoneLogPage, key.slice(6)];
-  return [{ overview, status: overview, roles: rolesPage, licenses: licensePage, ...(S.admin ? { groups: pages.groupsPage, activity: pages.activityPage, reports: pages.reportsPage, works: workList, log: pages.logPage, connection: pages.settingsPage, idp: idp.mount } : {}) }[key] || overview, ''];
+  return [{ overview, status: overview, camreport: cameraReportPage, roles: rolesPage, licenses: licensePage, ...(S.admin ? { groups: pages.groupsPage, activity: pages.activityPage, reports: pages.reportsPage, works: workList, log: pages.logPage, connection: pages.settingsPage, idp: idp.mount } : {}) }[key] || overview, ''];
 }
 
 // The first page: how Milestone is doing (recording servers, cameras, storage) and who is on shift.
@@ -523,7 +524,7 @@ async function shell({ fresh = false } = {}) {
     try { page?.view?.stop?.(); } catch { /* the next page comes all the same */ }
     const [mount, param] = route(key);
     keepPage(key);
-    const box = h('div', { class: `page stagger${key.startsWith('work:') || key.startsWith('mslog:') || key.startsWith('status') || key.startsWith('dg:') || key === 'overview' || key === 'log' || key === 'activity' ? ' wide' : ''}` });
+    const box = h('div', { class: `page stagger${key.startsWith('work:') || key.startsWith('mslog:') || key.startsWith('status') || key.startsWith('dg:') || key === 'overview' || key === 'camreport' || key === 'log' || key === 'activity' ? ' wide' : ''}` });
     fill(main, banner, box);
     main.scrollTop = 0;
     const again = page?.key === key && !page.asked;

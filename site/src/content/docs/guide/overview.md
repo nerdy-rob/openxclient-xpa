@@ -44,6 +44,14 @@ A bar and one entry per state: **Online**, **Offline**, **Not licensed**, **Disa
 Recording server, Resolution, Bitrate and Recording, a search (the icon at the end of the row) and the filters All / Online / Offline / Not
 licensed / Disabled.
 
+## Alarms
+
+For everybody whom Milestone lets see alarms, read with their own login: how many open alarms are **New**,
+**In progress** and **On hold** (each opens the alarm list of the Viewing mode with that filter), the open ones by
+priority as a bar, how many were raised in the last day and in the last week (open and closed), and since when the
+oldest new alarm waits. The figures are read at most every 30 seconds. When more than 1000 alarms of a state exist, a
+figure says "1000+".
+
 ## Users and roles, work schedules
 
 For administrators only: how many users, roles and [user groups](../user-groups/) there are and whether users

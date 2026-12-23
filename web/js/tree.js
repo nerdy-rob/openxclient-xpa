@@ -95,12 +95,14 @@ function deviceGroupNode(k, g) {
 
 /** "Devices": a node per kind. Its groups are read when it is first opened (see row()) and after every change. A reading that failed is one row that says so, with the reason as its tip, until somebody refreshes. */
 function devicesNode() {
-  return { key: 'devices', kind: 'category', title: 'Devices', icon: 'shapes', kids: devadmin.DEVICE_KINDS.map((k) => {
+  return { key: 'devices', kind: 'category', title: 'Devices', icon: 'shapes', kids: [...devadmin.DEVICE_KINDS.map((k) => {
     const groups = devadmin.deviceGroups(k.kind);
     const key = `dev:${k.kind}`;
     return { key, kind: 'devkind', devKind: k.kind, title: k.title, icon: k.icon,
       kids: groups ? (groups.length ? groups.map((g) => deviceGroupNode(k, g)) : [note(`${key}/none`, 'No groups yet')]) : [devadmin.groupsError(k.kind) ? note(`${key}/failed`, 'Could not read the groups. Press F5 to try again.', devadmin.groupsError(k.kind)) : note(`${key}/wait`, 'Reading…')] };
-  }) };
+  }),
+  // Every camera as one table with its figures and downtime (camreport.js).
+  { key: 'camreport', kind: 'page', title: 'Camera report', icon: 'pulse' }] };
 }
 
 /** "Servers", as Management Client has them: the recording servers with their hardware, the failover servers in their groups, the mobile servers. */

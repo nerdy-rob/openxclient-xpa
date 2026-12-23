@@ -299,6 +299,7 @@
   /* Why a recording server is not connected: under its row, as part of it. */
   .ov-table tr.has-why td { padding-bottom: 4px; } .ov-table tr.ov-why td { grid-column: 1 / -1; padding-top: 0; white-space: normal; color: var(--sec); font-size: 12px; } .ov-why td > span { display: flex; align-items: flex-start; gap: 8px; } .ov-why svg { width: 14px; height: 14px; margin-top: 1px; }
   .ov-split { padding: 12px 18px 4px; } .ov-split .share-bar { height: 8px; } .ov-split .share-bar > i { border-radius: 4px; }
+  .ov-prio .share-bar { flex: 0 1 50%; height: 6px; }
   .ov-legend { display: grid; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); gap: 0 4px; padding: 0 6px; }
   .ov.solo .ov-legend { grid-auto-flow: row; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .ov-key { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; min-width: 0; padding: 8px 12px; border: 0; border-radius: var(--r); background: none; color: var(--text); font: inherit; text-align: left; }

@@ -1,6 +1,6 @@
 {
   "basedOn": "0.2.0",
-  "updated": "2026-12-16",
+  "updated": "2026-12-23",
   "statuses": {
     "built": { "label": "Built", "weight": 1, "meaning": "In OpenXClient. If something does not work on your system, open an issue on GitHub." },
     "differ": { "label": "Built differently", "weight": 1, "meaning": "The same need is met in OpenXClient's own way; the row says how." },
@@ -298,6 +298,9 @@
       { "name": "Models and firmware", "status": "built", "text": "The hardware grouped by maker, model and firmware version, to see which models run several firmware versions.", "where": "api/health.rs", "docs": "guide/reports/#health-reports" },
       { "name": "Naming check", "status": "built", "text": "Every camera name against a pattern such as CAM-###-*, and names that two cameras share, as a report.", "where": "api/health.rs", "docs": "guide/reports/#health-reports" },
       { "name": "Camera clocks", "status": "built", "text": "Cameras whose pictures carry a time more than 5 seconds from the clock of the service, as seen while they were watched live.", "where": "api/health.rs", "docs": "guide/reports/#health-reports" },
+      { "name": "Camera downtime", "status": "built", "text": "When each camera was down and for how long, as the service saw it once a minute, kept 90 days: a column of the camera report page and a CSV report.", "milestone": "Milestone's system log has camera events on 2026 R1 and newer, through the API Gateway.", "where": "downtime.rs; /api/status/downtime", "docs": "guide/reports/#health-reports" },
+      { "name": "Camera report page", "status": "built", "text": "Every camera in one table that sorts by state, server, picture, bit rate, the space its recordings use and its downtime.", "where": "camreport.js", "docs": "guide/reports/" },
+      { "name": "Alarm figures on the Overview", "status": "built", "text": "Open alarms by state and priority, raised in the last day and week, the oldest new one; each opens the alarm list.", "where": "status.js; /api/alarms/figures" },
       { "name": "Camera-permissions report", "status": "built", "text": "Which role may do what on which camera, as PDF and CSV.", "where": "report.rs", "docs": "guide/reports/" },
       { "name": "Activity", "status": "built", "text": "Everything changed through OpenXClient, with who, how it ended and a reference to the lines of the log.", "milestone": "Milestone's audit log records the same changes under the user's name too.", "docs": "guide/activity-log/" },
       { "name": "Server report", "status": "built", "text": "One ZIP for support with logs, settings and what Milestone says about itself, without secrets, optionally anonymised.", "milestone": "Milestone has log collection tools of its own for its servers.", "where": "api/support.rs", "docs": "guide/activity-log/#server-report" },

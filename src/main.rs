@@ -7,6 +7,7 @@ mod catalog;
 mod changes;
 mod command;
 mod datafolder;
+mod downtime;
 mod events;
 mod export;
 mod h26x;
@@ -352,6 +353,7 @@ async fn run(args: Vec<String>, stop: impl std::future::Future<Output = ()> + Se
     }));
     tokio::spawn(reports.run());
     tokio::spawn(sysstatus::run(state.clone()));
+    tokio::spawn(downtime::run(state.clone()));
     tokio::spawn(api::keep_tidy(state.clone()));
     tokio::spawn(state.wall.clone().run());
     tokio::spawn(changes::run(state.conn.clone()));

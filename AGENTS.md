@@ -283,7 +283,7 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `api\certificate.rs` | Own certificate: read, check, replace (PEM or PFX), back to self-signed. Administrators only. |
 | `api\devadmin.rs` | Device groups; the devices of the other kinds than cameras (`edited`: the allow-list of a kind; `device`, `update_device`, `update_device_part`; 6.8); an output switched by hand (`switch_output`; 6.8); hardware scan / express scan / add / replace / move / update / password / removal; following Milestone tasks, task clean-up. |
 | `api\viewing.rs` | Viewing mode: cameras and groups a user may see, own views (`Grid::check`), XProtect views (read; new, saved, made anew and deleted with the user's own login: `create_xview`, `update_xview`, `delete_xview`), snapshot audit, archive and PTZ sockets, timeline and sequences, exports (start, list, cancel, download). |
-| `api\alarms.rs` | Alarms with the user's own login: list (`list`), changes since a cursor (`changes`), one alarm with history (`one`), acknowledge / hold / close / assign / priority / comment of up to 100 at once (`act`, allow-list `check`, body `body`); the shared lists kept by `book` / `kept_or_read` (section 6.16). |
+| `api\alarms.rs` | Alarms with the user's own login: list (`list`), changes since a cursor (`changes`), one alarm with history (`one`), acknowledge / hold / close / assign / priority / comment of up to 100 at once (`act`, allow-list `check`, body `body`); the shared lists kept by `book` / `kept_or_read` (section 6.16); the figures of the Overview (`figures_of`, `figures`: the newest 1000 open and 1000 closed alarms, kept a minute per user, `FIGURES`). |
 | `api\overall.rs` | The overall security of every role for the lens Areas of the Roles page (6.5): one reading per login and management server in the background (`Readings::answer`), paced for the whole service (`EVERY`), kept (`KEEP`), paused while nobody asks (`UNWATCHED`), forgotten for a role by every route that changes its overall security or makes or deletes a role (`forget_role`). |
 | `api\presets.rs` | PTZ presets of a camera (6.13): `list` with what the user may do (`rights`: go, edit, lock), `position` (where the camera stands now), `go` (without a PTZ socket), `create`, `change` (only what differs, the id stays), `make_default`, `used` (the patrolling profiles and rules that name one; a preset a profile goes to is refused by `remove` before Milestone does), `remove`. Allow-list `Asked` / `wanted`, a name once per camera (`named_twice`). |
 | `api\patrols.rs` | Patrolling profiles of a PTZ camera (6.13): `list` (with the presets and what the user may do), `create` (without presets, each added by a task, then a `PATCH`; deleted again when that fails), `change` (`patch`: only what differs, presets by their place, then the surplus taken away), both read back (`write`), `used`, `remove`, `start` / `stop` and `running` at the recording server. One shape in and out, `Profile`, checked by `checked`; `words` for Activity; `that_use` (the profiles that go to a preset). |
@@ -301,9 +301,10 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `api\archives.rs` | Archives of a recording storage (6.10): list with fill level and schedule (`of_storage`, `view`), new (`add`: POST, then the schedule with a PATCH), change (`update`), delete (`remove`, the last one only); the chain by retention time (`fits`, `neighbours`), the two forms of a schedule (`Schedule`), the read-back (`write`), the questions (`shrinks` of `servers.rs`, `fewer_pictures`, `costs_to_delete`) and the one before a storage with archives is removed (`go_along`). |
 | `api\servers.rs` | Recording server settings and parts, storages, failover servers and groups, mobile server. |
 | `api\assistant.rs` | The assistant (4.5): a question to the helper an administrator set (`SETTING`, `helper_address`: this computer only), asked as a job (`Asks`: one at a time, `OPEN_AT_MOST`, `ANSWER_WITHIN`, `KEPT_FOR`; routes `ask`, `answer`, `cancel`), the answer checked against `ACTIONS` (`checked`); what the helper is told (`instructions`, `schema`); routes `settings/assistant`. |
-| `api\health.rs` | The health reports of `report::CSV_REPORTS` (`csv_report`): storage, recording servers, disabled devices, device counts, open alarms, the retention check (`retention`, `retention_state`), the security check of every hardware (`devices`: the list and its `hardwareDriverSettings` for the firmware; `findings`), the hardware by maker, model and firmware (`model_rows`; the maker is the first word of the model, `maker`, a guess), every camera against the naming pattern of the settings (`naming_rows`, `report::fits`; names twice too), the camera clocks (`clock_rows`, from `Live::clocks`), beside the camera report; read with the service account, from the system status asked anew and a list request for what it does not hold (`other_devices`, `open_alarms`); nothing is written to Milestone. |
+| `api\health.rs` | The health reports of `report::CSV_REPORTS` (`csv_report`): storage, recording servers, disabled devices, device counts, open alarms, the retention check (`retention`, `retention_state`), the security check of every hardware (`devices`: the list and its `hardwareDriverSettings` for the firmware; `findings`), the hardware by maker, model and firmware (`model_rows`; the maker is the first word of the model, `maker`, a guess), every camera against the naming pattern of the settings (`naming_rows`, `report::fits`; names twice too), the camera clocks (`clock_rows`, from `Live::clocks`), the camera downtime (`downtime::report_rows`), beside the camera report; read with the service account, from the system status asked anew and a list request for what it does not hold (`other_devices`, `open_alarms`); nothing is written to Milestone. |
 | `api\reasons.rs` | A reason before playback and export (section 5.7): `asked`, `given`, `because`, the refusals `ARCHIVE_FIRST` / `EXPORT_FIRST`. |
 | `api\support.rs` | Server report (section 2.8): own ZIP writer (deflate and CRC from `flate2`; `stored_layout`, the headers of a stored ZIP with ZIP64 around files sent as they lie on disk, is also used by exports), `Cleaner`, `gather` / `pack`, routes `settings/report`. |
+| `downtime.rs` | Downtime of cameras as the service saw it (no Milestone history needed): `run` reads the system status once a minute (`UNWATCHED_EVERY`) and writes outages to the table `downtime` (`changes`: down is `is_down`, Offline or the recording server not answering; an outage ends when the camera is up, switched off or gone), ends outages left open at a stop or across a gap of more than 5 minutes where the cameras were last seen, as `cut` (setting `downtime.seen`), forgets them after `KEEP_DAYS` (90); `sums` per camera within a span; route `GET /api/status/downtime?days=1|7|30|90` (`get`, filtered by `Me::sees`, `since` from the setting `downtime.since`); `report_rows` (CSV "Camera downtime", the last 30 days). Nothing is asked of Milestone for it. |
 | `datafolder.rs` | The data folder as the installer leaves it (`--prepare-data`): `prepare` (trusted, or set aside and made anew), `make`, `set_aside` (section 2.4). |
 | `migrate.rs` | Data of the earlier name: `take_over`, its checks (`Checks`), outcomes (`Taken`), `settled`, `first_setup_is_open` (section 2.4). |
 | `milestone.rs` | The Milestone client: token, Config REST calls, retry, pacing, the breaker, error text (`error_text`, `validation`), permissions, cameras, streams, roles, users, `look_up`. |
@@ -316,7 +317,7 @@ Before writing to a kind of Milestone item, read its part of section 6.
 | `shifts.rs` | Work-schedule arithmetic (who is on shift when, next edge). |
 | `report.rs` | Reports: roles and users (PDF, XLSX), camera permissions (PDF, CSV), the reports of one CSV file each (`CSV_REPORTS`: the camera report and the health reports, read through `csv_reports_from`, which `main.rs` hands `api::csv_report`); schedules (`Schedule`: `scheduled()`, every day, week or month, `last_due`, `next_after`, `due`, `mark_new`; `Reports::run`), `check_folder`, `local_folder`. The PDF writer is hand-written. |
 | `recorders.rs` | Recorder side: SOAP login for the recorder token, recorder address rule, `RecorderStatusService2` calls, back-off; how a recording server is reached (`addresses`, with the management server's host where its name does not resolve) and the kept HTTP clients, for live, archive and export too. |
-| `sysstatus.rs` | System status: recorders, storages, devices; collected only while somebody watches. `Wanted::takes` (the states a list asks for, also `notrecording` and `recordingoff`); `system` counts `notRecording` and `recordingOff`. |
+| `sysstatus.rs` | System status: recorders, storages, devices; collected every 5 s (`TICK`) while somebody watches, once a minute (`UNWATCHED_EVERY`) while nobody does (for `downtime.rs`); `checked_at` (the end of the last whole round). A list of cameras is sorted by name, state or space used (`Sort`, `sort=used`: most first). `Wanted::takes` (the states a list asks for, also `notrecording` and `recordingoff`); `system` counts `notRecording` and `recordingOff`. |
 | `imageserver.rs` | ImageServer protocol (TCP 7563): `connect`, `live`, `connectupdate`, playback (`goto`, `next`), frame and group parsing. |
 | `command.rs` | `RecorderCommandService` (SOAP on the recorder): timeline, sequences, PTZ moves, going to a preset, position; fault numbers to sentences. |
 | `archive.rs` | Recordings relay: one session per viewer over WebSocket, up to `archiveMaxCells` cameras on one clock, pacing, speeds, reverse, key-frame-only modes; `refuse_without_reason`. |
@@ -362,10 +363,11 @@ windows-service, rcgen, x509-parser, p12-keystore, roxmltree, rust_xlsxwriter, f
 | `servers.js` | Recording servers (tabs), storages and their archives (`storageDialog`, `archiveDialog`; `askedFirst`: sends, and sends again with `confirm` after the question of a 409 `needsConfirm`; `storageTab` draws each storage as what happens to a recording, Record → Archive → Deleted, with the time and the schedule at each arrow), failover, mobile server, own certificate.; the folder Recording servers is a strip per server (`recorderStrip`: state, cameras by state, every storage with how full and how long it keeps, version, why not connected), the folder Failover servers a lane per failover group with its servers in their order and a lane Not in a group (`failoverLanes`; up and down ask first and use `failover/servers/{id}/move`) |
 | `idp.js` | The page External identity provider (Security, administrators; `mount`, so that it can become a tab): the settings with a save bar (`pageEdits`), Claims, Redirect addresses. Claims of a role are the tab Claims of `role.js`. |
 | `licenses.js` | Licence pages; `deviceLicences()` for the Overview figure. |
-| `status.js` | Overview (`statusPage`), recording server page (`recorderPage`, `cameraWall`), states in the tree (`watchTree`). |
+| `status.js` | Overview (`statusPage`; the card Alarms, `alarmCard`), recording server page (`recorderPage`, `cameraWall`), states in the tree (`watchTree`). |
 | `live.js` | Live view: WebCodecs with JPEG fallback, tiles, reconnect; `stateWord(row)` (a camera's state with icon and word), `stats`, `sharpen(z)` (more canvas pixels while zoomed); `liveTiles`, a grid of tiles that follows its rows. |
 | `zoom.js` | Digital zoom of a cell (`zoomer`), a CSS transform kept as scale and middle (4.5). |
 | `stats.js` | `tally()` (a few additions per picture, always on, one per player) and `meter()` (rates, read once a second, only while statistics show). |
+| `camreport.js` | The page Camera report (`cameraReportPage`, key `camreport`, a row under Devices in the tree): every camera the user may see as one `ak-table` that sorts by any head (state, server, hardware, resolution, fps, bit rate, storage used, recording, downtime), read page by page from `status/devices` (`allCameras`, 200 at a time, at most 10,000) and joined with `status/downtime` of a day, week or 30 days (`oxc.camreport.span`, sort in `oxc.camreport.sort`); a state filter, a search, CSV of the camera report; a press opens the camera's page; read again every 30 s. `lasted(ms)`: a span in words (also the assistant). |
 | `chime.js` | The sound of a new alarm, made with WebAudio (no file): `chime()` once, silent when the browser holds sound back; `chimeFor(ids)` unless a window of this browser played it for these alarms (`oxc.alarms.heard`, the last 200 ids). |
 | `client.js` | Settings of this browser (`client`, `onClient`, `openSettings`, `theme()`, `setTheme`, `client.keys`, `comboOf(event)` writes a press as "Ctrl+Shift+K", `refused`; 4.5). |
 | `smartbar.js` | The smart bar (4.5): `smartBar(how)`, `openSmartBar()`, `closeSmartBar()`, key listened for on `window` (capture), ranking (`score`), recent picks. |
@@ -458,7 +460,7 @@ of the day before 0.1.0 was installed by the owner and set up with a real Milest
 **Contents:**
 
 - `openxclient.db` (+ WAL files): SQLite. Tables `groups`, `views`, `audit`, `settings`,
-  `work_schedules`, `open_tasks`, `walls` (XVideo-Wall entries, one JSON value a row) (a database of an early version may also hold `managed_members`, read
+  `work_schedules`, `open_tasks`, `walls` (XVideo-Wall entries, one JSON value a row), `downtime` (outages of cameras: camera, name, recording server, reason, `began`, `ended` or null, `cut`; `downtime.rs`) (a database of an early version may also hold `managed_members`, read
   once). No schema version table: `CREATE TABLE IF NOT EXISTS` plus `pragma_table_info` checks and
   `ALTER TABLE ADD COLUMN`; add columns the same way. A row of `groups`, `views` and `work_schedules`
   is one JSON value: a new field is a serde-default field (for example a user group's `askReason`),
@@ -478,6 +480,7 @@ of the day before 0.1.0 was installed by the owner and set up with a real Milest
     (by schedule id the day it last wrote for; written by the scheduled runs, and by a save for a schedule it has not
     seen, so a new one waits for its next moment), `report.lastDaily` (the day of `daily` of a version before schedules,
     read only), `report.folderSaid` (the day the Activity entry about an unwritable report folder was made), `vmsInstanceId`.
+  - `downtime.seen` (when the service last saw the cameras, ms), `downtime.since` (when it began to follow their downtime, ms).
   - `assistant`: `{address}` of the assistant's helper (`http(s)://` localhost, `127.0.0.1` or `[::1]` with a port; empty is none).
   - `tourShown`: `{time, user}` of the one showing of the first-start tour (4.5); written once
     (`Store::try_claim_setting`, `INSERT OR IGNORE`), never changed or removed by the service.
@@ -653,8 +656,14 @@ browser ──HTTPS──▶ guard ──▶ to_the_end ──▶ route handler 
   for a change while the socket is down and for a change Milestone does not announce (only made and deleted
   user-defined events were measured). Not tied to it: `places` of `live.rs` and the device groups of XVideo-Wall. Lines "configuration changes followed" / "… no longer followed
   changes=N", failures through `trouble` (part `changes`).
-- **System status**: collected only while somebody looked at it in the last 90 s (and while a Viewing
-  mode is open, 4.5).
+- **System status**: a round every 5 s while somebody looked at it in the last 90 s (and while a Viewing
+  mode is open, 4.5), else a round a minute (owner's decision, 2026-12-23): what is due in it (states 30 s,
+  storage 60 s, device status 15 s, statistics 30 s; the lists every 5 minutes) is asked, so a minute's round of
+  an unwatched system is one `GetCurrentDeviceStatus` and one `GetVideoDeviceStatistics` per recording server
+  and its state and storage.
+- **Downtime of cameras** (`downtime.rs`): once a minute what that round saw; an outage begins and ends with
+  one INFO line ("camera down", "camera back"); a round older than 3 minutes is no reading (`trouble`, part
+  `downtime`).
 - Background work logs with `rid=-`. What repeats is written with `log::trouble(part, key, text)`: WARN
   the first time, DEBUG while it lasts, and `log::recovered` writes one INFO line when it works again.
 
@@ -767,7 +776,8 @@ configuration change Milestone announces, a new connection), and a copy read at 
 | Roles, users, members (`Directory`) | login | 5 min | changes |
 | What a user sees (`Me::sees`) | session | 5 min | changes |
 | Recording servers (`Conn::recorders`) | one | 5 min | changes |
-| System status | one | lists 5 min, storage sizes 30 min, states 15 to 60 s | changes (lists, sizes), another client, 90 s unwatched |
+| System status | one | lists 5 min, storage sizes 30 min, states 15 to 60 s | changes (lists, sizes), another client |
+| Alarm figures of the Overview (`alarms::FIGURES`) | user | 1 min, 500 users | time |
 | Event types, plug-in things, event groups (`rules.rs` `KEPT`) | login, what | 5 min, a failure 1 min | `forget_kept` (below) |
 | Alarm book | login | 5 min, a failure 15 s | `forget_kept` |
 | Overall security of roles; values of a device group | login; user, role, group | 30 min; 5 min | own writes of that role only |
@@ -1197,7 +1207,10 @@ enabled camera), `status/devices?state=notrecording|recordingoff`); for administ
 numbers, for others the two system cards side by side. **No "Needs attention" list**: what is wrong is
 said where it belongs (figure state, server or storage row, camera keys, warning row; a source that is
 down is a banner above). Status colour never stands alone (icon and words); numbers keep the text
-colour. Everything pressed is a button with `data-act` (`go:<page>`, `cams:<state>`) for one listener;
+colour. The card "Alarms" (everybody, with their own login, `GET /api/alarms/figures`, asked every 30 s at most):
+New, In progress and On hold (each opens the alarm panel of the Viewing mode with that filter), the open ones by
+priority as a bar, raised in the last day and week (open and closed; "N+" when a list had more than 1000) and the
+oldest New one; Milestone's refusal is its one line. Everything pressed is a button with `data-act` (`go:<page>`, `cams:<state>`, `alarms:<filter>`) for one listener;
 **new figures are written into the elements that are there** (`morph`).
 
 **Viewing mode: layout and pictures**
@@ -1381,7 +1394,8 @@ closes the menu, then stops a running sequence, then the zoom, then the enlarged
   step names the report, how often, the time and the folder before Run (the folder of every report, said so when it
   changes), and it is added to the schedules through `PUT /api/reports/settings`, which checks it again. The camera report is a
   download (it runs at once). A health answer (`checkHealth {which}`: `offline`, `problems`, `notRecording`, `recordingOff`,
-  `storage`, `servers`; `HEALTH`, `health`) runs at once too and stays in the dialog: its step says how many, with up to
+  `storage`, `servers`, `storageUse` (the ten cameras whose recordings use the most, `status/devices?sort=used`), `downtime` (the
+  cameras down in the last week, `status/downtime?days=7`); `HEALTH`, `health`) runs at once too and stays in the dialog: its step says how many, with up to
   ten names and "and N more", out of `status/devices?state=` and `status/system` as the user may see them (the status is
   asked anew when it is not ready). A word of the CSV reports may be scheduled as well. A plan that only shows things
   runs at once; any other runs on Run, step by step through the routes the page uses anyway, each with its own
@@ -2250,6 +2264,9 @@ devices of an own simulated hardware, each read back):
   in the body only: `GetRecorderStatus`, `GetRecordingStorageStatus`, `GetArchiveStorageStatus`,
   `GetCurrentDeviceStatus` (at most 500 ids per call), `GetVideoDeviceStatistics` (bit rate, frames per
   second, resolution, format per stream).
+- [M] 25.3 (2025 R3), 2026-12-23: `GetVideoDeviceStatistics` says per camera the space its recordings use
+  (`UsedSpaceInBytes`, `usedBytes` of a row; 1.2 GB the most of the lab's cameras), so the cameras are ranked by it.
+  [U] whether archived recordings count.
 - [C] The recorder leaves out devices it is not running. Back-off after failures 30, 60, 300 s.
 - [M] The events WebSocket `/api/ws/events/v1` is used by XVideo-Wall (6.18). Also measured but **not used by
   the code**: its `getState`, `alarmStatistics?include=byState`, `alarmStates`,
@@ -3019,7 +3036,8 @@ is kept in line with the code (last checked row by row 2026-12-16); keep it ther
   roles as one matrix with the lenses Members and Areas (the overall security of every role, read in the
   background, 6.5) and the role editor (members, overall security, device permissions with origin, group
   permissions, Clear with preview).
-- Reports: roles and users, camera permissions, the camera report and the health reports (storage, recording servers, disabled devices, device counts, open alarms), on schedules (every day, week or month) and on demand (the camera report as a download).
+- Reports: roles and users, camera permissions, the camera report and the health reports (storage, recording servers, disabled devices, device counts, open alarms, camera downtime), on schedules (every day, week or month) and on demand (the camera report as a download).
+- The camera report as a page that sorts (storage used and downtime too), the downtime of cameras as the service saw it (2.6), the alarm figures on the Overview (4.5).
 - Tree with hardware directly under the recorder, device groups, multi-select, context menus, drag and
   drop.
 - Hardware: add wizard with manual scan and Express scan (the
@@ -3068,6 +3086,9 @@ is kept in line with the code (last checked row by row 2026-12-16); keep it ther
 - UI consistency pass (2026-12): section headers, wording, sentence case.
 
 **Not exercised (built, but never run against a real system; for whoever looks into a report about one of them)**
+
+- The round 9 features (2026-12-23): the camera report page, the downtime of cameras with the rounds of an unwatched
+  system status, the alarm figures of the Overview, the answers `storageUse` and `downtime`; seen only in tests and stand-ins.
 
 - The assistant: every action of `ACTIONS` was run against a real system (2026-12-17 and 2026-12-18), with a real helper (llama.cpp,
   a fine-tuned Qwen3-1.7B); only the refusal of a user put into an administrator role was not seen at Run (the plan came, Run was not pressed).
@@ -3227,6 +3248,7 @@ hardware to another recording server and of hot standby.
 | A first-start tour of five pages, once per installation, to the first who signs in, kept on the service; no way back to it | Owner's decision (2026-12-16), the one exception to "no in-app help": the first person meets what is where once; help stays in the documentation. Kept on the service, not in the browser, because it is once for the installation, not per user or browser. No Activity entry: it changes nothing anybody works with, and the log line says who saw it. |
 | Two modes: configuration and viewing | Operators and administrators need different screens. |
 | Recording servers only under Servers in the tree; Overview is the dashboard | One place per thing. |
+| The system status goes on once a minute while nobody looks, and the service writes the downtime of cameras itself (owner's decision, 2026-12-23) | Milestone's system log, which has it, needs 2026 R1 and the API Gateway; a history known only while a page is open would have holes. One round a minute is two status calls per recording server. |
 | Server aspects are tabs on the page, not tree nodes | Tabs first. |
 | Archives of a storage are made, changed and deleted on the Storage tab; a smaller size, a shorter retention time, a lower frame rate and a delete are asked about first; only daily schedules are offered | Owner's decision (2026-12-16); what costs recordings is never done by one press, and the numbers of weekly and monthly schedules would be a guess. |
 | No "Advanced" section: useless rows are hidden | One flat, short page per thing. |

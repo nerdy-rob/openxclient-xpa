@@ -37,6 +37,9 @@ use crate::sync::Conn;
 const WATCHED_FOR: Duration = Duration::from_secs(90);
 /// While watched, what is due is looked for this often.
 const TICK: Duration = Duration::from_secs(5);
+/// While nobody looks, a round every minute all the same: the downtime of cameras (`downtime.rs`)
+/// is known only from what the rounds saw.
+pub const UNWATCHED_EVERY: Duration = Duration::from_secs(60);
 const INVENTORY_EVERY: Duration = Duration::from_secs(300);
 /// After the lists could not be read they are tried again this much later.
 const INVENTORY_RETRY: Duration = Duration::from_secs(30);
@@ -180,13 +183,14 @@ fn storage_config(list: &[Value]) -> HashMap<String, (Option<u64>, Option<u64>)>
 
 // ---------- how a camera is
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
 #[serde(rename_all = "lowercase")]
 pub enum CamState {
     Online,
     Offline,
     Unlicensed,
     Disabled,
+    #[default]
     Unknown,
 }
 
@@ -238,6 +242,9 @@ pub enum Link<'a> {
 
 /// The state of a camera and why, as a short sentence (empty when it is fine). What the
 /// configuration switches off is `disabled` whatever else is known.
+/// Why a camera's state is not known when its recording server does not answer.
+pub const RECORDER_DOWN: &str = "The recording server does not answer";
+
 pub fn derive(enabled: bool, hardware_enabled: bool, link: Link) -> (CamState, &'static str) {
     if !enabled {
         return (CamState::Disabled, "Disabled");
@@ -249,7 +256,7 @@ pub fn derive(enabled: bool, hardware_enabled: bool, link: Link) -> (CamState, &
         Link::NoRecorder => return (CamState::Unknown, "Milestone does not say which recording server this camera belongs to"),
         Link::RecorderOff => return (CamState::Unknown, "The recording server is disabled"),
         Link::NoToken => return (CamState::Unknown, "Milestone gave the service no token for the recording servers"),
-        Link::Down => return (CamState::Unknown, "The recording server does not answer"),
+        Link::Down => return (CamState::Unknown, RECORDER_DOWN),
         Link::Waiting => return (CamState::Unknown, "No status yet"),
         // Measured on 2026 R2: the recording server leaves cameras it is not running out of its answer,
         // and closes a video connection to them at once. So this is a camera without video, not an unknown.
@@ -275,7 +282,7 @@ pub fn derive(enabled: bool, hardware_enabled: bool, link: Link) -> (CamState, &
 }
 
 /// One camera as the page lists it. Figures of the stream are those of the default live stream.
-#[derive(Debug, Clone, PartialEq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Default)]
 #[serde(rename_all = "camelCase")]
 pub struct DeviceRow {
     pub id: String,
@@ -475,7 +482,16 @@ pub struct Ask {
     pub q: String,
     pub page: usize,
     pub take: usize,
-    pub by_state: bool,
+    pub sort: Sort,
+}
+
+/// The order of a list of cameras: by name, by state (problems first), or by the space their
+/// recordings use (most first, then by name; a camera the recording server said nothing of last).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sort {
+    Name,
+    State,
+    Used,
 }
 
 impl Ask {
@@ -489,10 +505,11 @@ impl Ask {
             Some("recordingoff") => Wanted::RecordingOff,
             Some(name) => Wanted::State(*[CamState::Online, CamState::Offline, CamState::Unlicensed, CamState::Disabled, CamState::Unknown].iter().find(|s| s.name() == name).ok_or("The state must be online, offline, unlicensed, disabled, unknown, problem, notrecording or recordingoff")?),
         };
-        let by_state = match get("sort") {
-            None | Some("name") => false,
-            Some("state") => true,
-            Some(_) => return Err("The list is sorted by name or by state".into()),
+        let sort = match get("sort") {
+            None | Some("name") => Sort::Name,
+            Some("state") => Sort::State,
+            Some("used") => Sort::Used,
+            Some(_) => return Err("The list is sorted by name, by state or by the space used".into()),
         };
         let page = match get("page") {
             None => 0,
@@ -502,7 +519,7 @@ impl Ask {
             None => DEFAULT_TAKE,
             Some(n) => n.parse::<usize>().ok().filter(|n| (1..=MAX_TAKE).contains(n)).ok_or(format!("A page has 1 to {MAX_TAKE} rows"))?,
         };
-        Ok(Ask { recorder: get("recorder").unwrap_or("").to_lowercase(), hardware: get("hardware").unwrap_or("").to_lowercase(), state, q: get("q").unwrap_or("").chars().take(200).collect::<String>().to_lowercase(), page, take, by_state })
+        Ok(Ask { recorder: get("recorder").unwrap_or("").to_lowercase(), hardware: get("hardware").unwrap_or("").to_lowercase(), state, q: get("q").unwrap_or("").chars().take(200).collect::<String>().to_lowercase(), page, take, sort })
     }
 }
 
@@ -516,10 +533,10 @@ pub fn select(mut rows: Vec<DeviceRow>, ask: &Ask) -> (Vec<DeviceRow>, usize) {
             && (ask.q.is_empty() || [&r.name, &r.hardware_name, &r.recorder_name, &r.address].iter().any(|t| t.to_lowercase().contains(&ask.q)))
     });
     let name = |r: &DeviceRow| (natural_key(&r.name), r.id.clone());
-    if ask.by_state {
-        rows.sort_by_cached_key(|r| (r.state.rank(), name(r)));
-    } else {
-        rows.sort_by_cached_key(name);
+    match ask.sort {
+        Sort::State => rows.sort_by_cached_key(|r| (r.state.rank(), name(r))),
+        Sort::Used => rows.sort_by_cached_key(|r| (std::cmp::Reverse(r.used_bytes), name(r))),
+        Sort::Name => rows.sort_by_cached_key(name),
     }
     let total = rows.len();
     (rows.into_iter().skip(ask.page.saturating_mul(ask.take)).take(ask.take).collect(), total)
@@ -719,6 +736,13 @@ impl SysStatus {
         watched(*self.asked.lock().unwrap(), Instant::now())
     }
 
+    /// When the last round ended, None while there is no whole round to go by: not connected, the lists
+    /// or the token of the recording servers could not be had. Does not count as looking.
+    pub fn checked_at(&self) -> Option<DateTime<Utc>> {
+        let inner = self.inner.lock().unwrap();
+        (inner.ready && inner.inventory_error.is_none() && inner.token_error.is_none() && inner.inventory_at.is_some()).then_some(inner.at).flatten()
+    }
+
     /// One camera out of the snapshot: as old as its `at` says, None when it is not known (yet).
     /// Does not count as looking.
     pub fn device(&self, camera_id: &str) -> Option<DeviceRow> {
@@ -823,20 +847,17 @@ impl SysStatus {
     /// Keeps the snapshot filled while someone looks, and asks nothing while nobody does.
     pub async fn supervise(&self, conn: &Conn, recorders: &Recorders) {
         loop {
-            if !self.is_watched() {
-                // What is kept grows old: whoever looks next waits for a round of their own.
-                self.inner.lock().unwrap().ready = false;
-                self.wake.notified().await;
-                continue;
-            }
             let forced = self.force.swap(false, Ordering::SeqCst);
             self.cycle(conn, recorders, forced).await;
             if forced {
                 self.done.send_modify(|n| *n += 1);
             }
+            // Nobody looks: a round a minute, what is due in it (states, storage, cameras), for the
+            // downtime of cameras. Whoever starts looking wakes it at once.
+            let pause = if self.is_watched() { TICK } else { UNWATCHED_EVERY };
             tokio::select! {
                 _ = self.wake.notified() => {}
-                _ = tokio::time::sleep(TICK) => {}
+                _ = tokio::time::sleep(pause) => {}
             }
         }
     }
@@ -1335,8 +1356,10 @@ mod tests {
 
     #[test]
     fn cameras_are_filtered_sorted_and_cut_into_pages() {
-        assert_eq!(ask(&[]).unwrap(), Ask { recorder: String::new(), hardware: String::new(), state: Wanted::Any, q: String::new(), page: 0, take: 16, by_state: false });
-        assert_eq!(ask(&[("recorder", " R-A "), ("hardware", " H-1 "), ("state", "Offline"), ("q", " Door "), ("page", "2"), ("take", "200"), ("sort", "state")]).unwrap(), Ask { recorder: "r-a".into(), hardware: "h-1".into(), state: Wanted::State(CamState::Offline), q: "door".into(), page: 2, take: 200, by_state: true });
+        assert_eq!(ask(&[]).unwrap(), Ask { recorder: String::new(), hardware: String::new(), state: Wanted::Any, q: String::new(), page: 0, take: 16, sort: Sort::Name });
+        assert_eq!(ask(&[("recorder", " R-A "), ("hardware", " H-1 "), ("state", "Offline"), ("q", " Door "), ("page", "2"), ("take", "200"), ("sort", "state")]).unwrap(), Ask { recorder: "r-a".into(), hardware: "h-1".into(), state: Wanted::State(CamState::Offline), q: "door".into(), page: 2, take: 200, sort: Sort::State });
+        assert_eq!(ask(&[("sort", "used")]).unwrap().sort, Sort::Used);
+        assert!(ask(&[("sort", "size")]).is_err());
         assert_eq!(ask(&[("state", "problem"), ("q", ""), ("sort", "name")]).unwrap().state, Wanted::Problem);
         assert_eq!(ask(&[("state", "NotRecording")]).unwrap().state, Wanted::NotRecording);
         assert_eq!(ask(&[("state", "recordingoff")]).unwrap().state, Wanted::RecordingOff);

@@ -33,8 +33,9 @@ whether the question waits for others or is being answered. Closing the dialog c
 - let basic users sign in, or stop them,
 - download the camera report,
 - answer how the system is: which cameras are offline, have a problem, are online but not recording now, or have
-  recording switched off; which storages are nearly full or not available; which recording servers are not connected
-  ("which cameras are offline?"). The answer stays in the dialog, with up to ten names,
+  recording switched off; which storages are nearly full or not available; which recording servers are not connected;
+  which cameras use the most space; which cameras were down in the last week, and how long
+  ("which cameras are offline?", "what camera is using the most space?"). The answer stays in the dialog, with up to ten names,
 - set the frame rate of cameras,
 - rename several cameras by a pattern, in which `{name}` is the old name and `{n}` counts from 1,
 - make a role for live view, playback or export,

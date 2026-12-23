@@ -5,7 +5,8 @@
 // when Run is pressed, step by step, through the routes the page uses anyway, with the user's own login.
 //
 //   askAssistant(text)   opens the dialog; with text the question is asked at once
-import { h, toast, plural, byNameOf } from './util.js';
+import { h, toast, plural, byNameOf, bytes } from './util.js';
+import { lasted } from './camreport.js';
 import { get, post, put, del, download } from './api.js';
 import { S, reloadAll, isAdminUser, isAdminRole } from './state.js';
 import { go, view } from './nav.js';
@@ -24,6 +25,7 @@ const HEALTH = {
   offline: ['Which cameras are offline', 'offline'], problems: ['Which cameras have a problem', 'problem'],
   notrecording: ['Which online cameras are not recording now', 'notrecording'], recordingoff: ['Which cameras have recording switched off', 'recordingoff'],
   storage: ['Which storages are nearly full or not available', null], servers: ['Which recording servers are not connected', null],
+  storageuse: ['Which cameras use the most space', null], downtime: ['Which cameras were down in the last week', null],
 };
 const ANSWERS_AT_MOST = 10; // names an answer lists before "and N more"
 const NAME_AT_MOST = 256; // as the service takes a name (NAME_AT_MOST)
@@ -316,6 +318,16 @@ async function health(r, which) {
     const found = await get(`status/devices?state=${about[1]}&take=200`);
     r.items = found.rows.map((c) => (c.reason ? `${c.name}: ${c.reason}` : c.name));
     return found.total ? plural(found.total, 'camera') : 'None';
+  }
+  if (which === 'storageuse') {
+    const top = (await get(`status/devices?sort=used&take=${ANSWERS_AT_MOST}`)).rows.filter((c) => c.usedBytes > 0);
+    r.items = top.map((c) => `${c.name}: ${bytes(c.usedBytes)}`);
+    return top.length ? `${top[0].name} uses the most: ${bytes(top[0].usedBytes)}` : 'The recording servers have not said yet how much space the cameras use';
+  }
+  if (which === 'downtime') {
+    const down = (await get('status/downtime?days=7')).cameras || [];
+    r.items = down.map((c) => `${c.name}: down ${lasted(c.downMs)}${c.outages > 1 ? `, ${c.outages} times` : ''}${c.downNow ? ', down now' : ''}`);
+    return down.length ? plural(down.length, 'camera') : 'None';
   }
   if (which === 'storage') {
     const bad = system.recorders.flatMap((x) => x.storages.filter((st) => st.level !== 'ok').map((st) => `${x.name} / ${st.name}: ${st.available ? `${st.percent} % full` : 'not available'}`));

@@ -337,6 +337,69 @@ pub async fn list(State(app): State<App>, Extension(me): Extension<Me>, Query(q)
     })))
 }
 
+/// How long the alarm figures of one user are kept: the Overview asks for them while it shows.
+const FIGURES_FOR: Duration = Duration::from_secs(60);
+/// The most users whose figures are kept; past it the oldest go.
+const FIGURES_KEPT_AT_MOST: usize = 500;
+/// The figures of the Overview by user, with when they were read.
+static FIGURES: std::sync::LazyLock<std::sync::Mutex<HashMap<String, (Instant, Value)>>> = std::sync::LazyLock::new(Default::default);
+
+/// The figures of the alarms for the Overview, out of the newest open and closed ones: the open ones
+/// by state and by priority, the New one waiting longest, and how many were raised in the last day and
+/// week (open and closed). `more` says that a list had further alarms, so the counts are at least these.
+pub(crate) fn figures(open: &[Value], closed: &[Value], more: bool, now: DateTime<Utc>) -> Value {
+    let time = |a: &Value| a["time"].as_str().and_then(|t| DateTime::parse_from_rfc3339(t).ok()).map(|t| t.with_timezone(&Utc));
+    let level = |a: &Value| a["state"]["level"].as_u64().unwrap_or(0);
+    let count = |l: u64| open.iter().filter(|a| level(a) == l).count();
+    let mut priorities: Vec<(u64, String, usize)> = Vec::new();
+    for a in open {
+        let (l, name) = (a["priority"]["level"].as_u64().unwrap_or(u64::MAX), a["priority"]["name"].as_str().unwrap_or("").to_string());
+        match priorities.iter_mut().find(|p| p.0 == l && p.1 == name) {
+            Some(p) => p.2 += 1,
+            None => priorities.push((l, name, 1)),
+        }
+    }
+    priorities.sort();
+    let raised = |hours: i64| open.iter().chain(closed).filter_map(time).filter(|t| now.signed_duration_since(*t) <= chrono::Duration::hours(hours)).count();
+    let waiting = open.iter().filter(|a| level(a) == 1).filter_map(time).min();
+    json!({
+        "open": open.len(),
+        "new": count(1),
+        "inProgress": count(IN_PROGRESS),
+        "onHold": count(ON_HOLD),
+        "priorities": priorities.iter().map(|(level, name, n)| json!({ "level": level, "name": name, "count": n })).collect::<Vec<_>>(),
+        "day": raised(24),
+        "week": raised(24 * 7),
+        "oldestNew": waiting.map(|t| t.to_rfc3339_opts(SecondsFormat::Millis, true)),
+        "more": more,
+        "at": now.to_rfc3339_opts(SecondsFormat::Millis, true),
+    })
+}
+
+/// `GET /api/alarms/figures`: the figures of the Overview (`figures`), read with the user's own login
+/// (two lists: the newest 1000 open and the newest 1000 closed alarms) and kept a minute per user.
+pub async fn figures_of(Extension(me): Extension<Me>) -> R {
+    let now = Instant::now();
+    if let Some((_, kept)) = FIGURES.lock().unwrap_or_else(|e| e.into_inner()).get(&me.user).filter(|(at, _)| now.duration_since(*at) < FIGURES_FOR) {
+        return Ok(Json(kept.clone()));
+    }
+    let path = |filter: &str| format!("alarms?{filter}&orderBy=desc:time&size={LIST_AT_MOST}");
+    let (open, closed) = (path("state.level=lt:11"), path("state.level=11"));
+    let (open, closed) = tokio::join!(me.client.poll(&open), me.client.poll(&closed));
+    let (open, closed) = (open.map_err(unreadable)?, closed.map_err(unreadable)?);
+    let more = !open["_links"]["next"].is_null() || !closed["_links"]["next"].is_null();
+    let answer = figures(listed(&open), listed(&closed), more, Utc::now());
+    let mut all = FIGURES.lock().unwrap_or_else(|e| e.into_inner());
+    all.retain(|_, (at, _)| now.duration_since(*at) < FIGURES_FOR);
+    if all.len() >= FIGURES_KEPT_AT_MOST {
+        if let Some(oldest) = all.iter().min_by_key(|(_, (at, _))| *at).map(|(k, _)| k.clone()) {
+            all.remove(&oldest);
+        }
+    }
+    all.insert(me.user.clone(), (now, answer.clone()));
+    Ok(Json(answer))
+}
+
 /// Whether a reading of the changes holds as many as one may: there can be further ones.
 fn full(read: &Value) -> bool {
     listed(read).len() >= CHANGES_AT_MOST as usize || !read["_links"]["next"].is_null()
@@ -708,6 +771,19 @@ async fn one_act(app: &App, me: &Me, book: &Book, asked: &Asked, id: &str) -> Re
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_alarm_figures_count_open_alarms_by_state_and_priority_and_what_was_raised_lately() {
+        let now = DateTime::parse_from_rfc3339("2026-12-20T12:00:00Z").unwrap().with_timezone(&Utc);
+        let a = |state: u64, prio: (u64, &str), time: &str| json!({ "state": { "level": state }, "priority": { "level": prio.0, "name": prio.1 }, "time": time });
+        let open = [a(1, (1, "High"), "2026-12-20T11:00:00Z"), a(1, (2, "Medium"), "2026-12-18T11:00:00Z"), a(4, (1, "High"), "2026-12-01T11:00:00Z"), a(9, (3, "Low"), "2026-12-20T10:00:00Z")];
+        let closed = [a(11, (1, "High"), "2026-12-19T13:00:00Z"), a(11, (1, "High"), "2026-11-01T13:00:00Z")];
+        let f = figures(&open, &closed, false, now);
+        assert_eq!((f["open"].as_u64(), f["new"].as_u64(), f["inProgress"].as_u64(), f["onHold"].as_u64()), (Some(4), Some(2), Some(1), Some(1)));
+        assert_eq!((f["day"].as_u64(), f["week"].as_u64()), (Some(3), Some(4)));
+        assert_eq!(f["priorities"], json!([{ "level": 1, "name": "High", "count": 2 }, { "level": 2, "name": "Medium", "count": 1 }, { "level": 3, "name": "Low", "count": 1 }]));
+        assert_eq!(f["oldestNew"], json!("2026-12-18T11:00:00.000Z"));
+    }
 
     const A: &str = "4398082c-ccd1-417e-90c3-43abfe796fb2";
     const DEF: &str = "2f21eab7-8160-4938-b1c0-91a9314881a6";

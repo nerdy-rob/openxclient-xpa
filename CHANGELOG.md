@@ -7,6 +7,17 @@ short line in plain words (what the user gets, not how).
 
 ## [Unreleased]
 
+### Added
+
+- The camera report as a page under Devices: every camera in one table that sorts by state, server, picture, bit rate, the space its recordings use and its downtime.
+- Camera downtime: the service notes when each camera goes down and comes back, also while nobody has OpenXClient open, and keeps it 90 days; as a column of the camera report and as a report.
+- The Overview counts the alarms: new, in progress and on hold, by priority, raised in the last day and week; each opens the alarm list.
+- The assistant answers which cameras use the most space and which were down in the last week.
+
+### Changed
+
+- The system status is checked once a minute while nobody looks at it (for the downtime of cameras).
+
 ## [0.3.0] - 2026-12-23
 
 The first public release of the fork with the assistant ("OpenXClient Assistant 0.3.0"). The zip OpenXClient-Assistant-…-win-x64.zip holds the installer, the assistant's model of round 8, its licence and Install.cmd. The installer is not signed: check the download against SHA256SUMS.txt.

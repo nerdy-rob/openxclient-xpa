@@ -66,6 +66,20 @@ model, address, resolution, frame rate, codec, bit rate and the size of its reco
 every camera the service sees; the assistant downloads the same file of the cameras you may see ("give me the
 camera report").
 
+The same cameras are a page too: **Devices › Camera report**, one table that sorts by any column (camera, state,
+recording server, hardware, resolution, fps, bit rate, storage used, recording, downtime), with a state filter
+(All, Problems, Offline, Was down, Not recording now, Recording off), a search, and **CSV** for the file above. The
+downtime column counts the last day, week or 30 days; its tip says how often the camera was down and the longest
+time. A press on a row opens the camera. The page reads again every 30 seconds.
+
+## Camera downtime
+
+The service notes when a camera goes down (offline, or its recording server does not answer) and when it comes back.
+It looks once a minute, also while nobody has OpenXClient open, and keeps 90 days. Milestone is only asked the
+status of the cameras for it; nothing is written there. While the service is stopped or cannot reach Milestone it
+sees nothing: an outage that was open then ends where the service last saw the cameras, marked as such. The first
+time the page shows downtime it says since when the service has followed it.
+
 ## Health reports
 
 CSV files of what the service sees, each with the mark that makes Excel read it as UTF-8. Choose one in the card
@@ -82,6 +96,7 @@ CSV files of what the service sees, each with the mark that makes Excel read it 
 | **Security check** | hardware, those with findings first: address, HTTPS, model, firmware, when its password was changed and how many days ago, and the findings: reached over HTTP, password not changed for over a year, firmware or password date not known |
 | **Models and firmware** | maker, model and firmware: how many hardware and cameras, how many firmware versions the model has here, and the names of the hardware (the maker is the first word of the model) |
 | **Naming check** | camera, those that do not fit or share a name first: whether its name fits the pattern **Camera names like** (`*` any text, `#` a digit, `?` one character, capitals or not; for example `CAM-###-*`), and whether another camera has the same name |
+| **Camera downtime** | outage of the last 30 days, oldest first: camera, recording server, down from, back at, minutes down, why, and a note when it still lasts or when the service did not see its end |
 | **Camera clocks** | enabled camera, those off by more than 5 seconds first: how far the time of its pictures lay from the clock of the computer of the service when it was last watched live. Cameras nobody watched since the service started are listed as such |
 
 ## The list

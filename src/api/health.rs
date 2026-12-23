@@ -27,6 +27,7 @@ pub async fn csv_report(app: &AppState, word: &str) -> Result<Vec<u8>, String> {
         "retention" => retention_rows(&retention(app).await?, Utc::now().timestamp_millis()),
         "security" => security_rows(&devices(app).await?, Utc::now().timestamp_millis()),
         "models" => model_rows(&devices(app).await?),
+        "downtime" => crate::downtime::report_rows(app),
         "clocks" => clock_rows(&app.sysstatus.report(None), &app.live.clocks()),
         "naming" => {
             let pattern = app.reports.settings().naming;

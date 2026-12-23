@@ -6,7 +6,7 @@ import { h, fill, icon, bytes, bitrate, byNameOf, debounce, kept, keep, morph, p
 import { get, post } from './api.js';
 import { S, onReset, can } from './state.js';
 import { pager, menuAt, shareBar } from './ui.js';
-import { go } from './nav.js';
+import { go, view } from './nav.js';
 import { deviceLicences } from './licenses.js';
 import { liveTiles, openLive, stateWord, asShown, setStarting } from './live.js';
 
@@ -380,6 +380,26 @@ function recorderRows(r) {
   why ? h('tr', { class: 'ov-why', role: 'row' }, cell('', h('span', {}, mark('warn', 'bad'), h('span', {}, why)))) : null];
 }
 
+/**
+ * The alarms of the user as figures (`GET /api/alarms/figures`, read with their own login and kept a
+ * minute): New, In progress and On hold open the alarm panel of the Viewing mode with that filter.
+ */
+function alarmCard(f, error) {
+  if (error) return card('Alarms', null, h('div', { class: 'ov-calm' }, mark('info', 'idle'), error));
+  const at = (x) => (f.more ? `${n(x)}+` : n(x));
+  const tone = { 1: 'bad', 2: 'warn' };
+  const prios = f.priorities || [];
+  return card('Alarms', ['alarms:open', 'All alarms'],
+    h('div', { class: 'ov-rows' },
+      line('alarms:new', mark('bell', f.new ? 'warn' : 'ok'), 'New', at(f.new)),
+      line('alarms:inprogress', mark('check', 'idle'), 'In progress', at(f.inProgress)),
+      line('alarms:onhold', mark('pause', 'off'), 'On hold', at(f.onHold)),
+      prios.length ? h('div', { class: 'ov-row ov-prio' }, h('span', { class: 'ov-what' }, 'Open by priority'), shareBar(prios.map((p) => [p.count, tone[p.level] || 'off', p.name || 'No priority']))) : null,
+      line(null, mark('history', 'idle'), 'Raised in the last day', at(f.day), 'quiet'),
+      line(null, mark('history', 'idle'), 'Raised in the last week', at(f.week), 'quiet'),
+      f.oldestNew ? line('alarms:new', mark('clock', 'warn'), `Oldest new alarm from ${when(f.oldestNew)}`, null, 'quiet') : null));
+}
+
 const STATES = [['', 'All'], ['online', 'Online'], ['offline', 'Offline'], ['unlicensed', 'Not licensed'], ['disabled', 'Disabled'], ['notrecording', 'Not recording now'], ['recordingoff', 'Recording off']];
 
 export function statusPage(main, { chrome, options }) {
@@ -388,6 +408,7 @@ export function statusPage(main, { chrome, options }) {
   const where = h('span', {});
   const asOf = h('span', {});
   const cams = h('div', { class: 'status-cams' });
+  let alarms = null; // { figures, error, at }: read every 30 s at most, beside the status
   let list = null; // the cameras below, once a figure asked for them: { state, term, page, table, pages, asked }
 
   const camerasOf = (state) => {
@@ -430,7 +451,8 @@ export function statusPage(main, { chrome, options }) {
     const act = e.target.closest?.('[data-act]')?.dataset.act;
     if (!act) return;
     const to = act.slice(act.indexOf(':') + 1);
-    if (act.startsWith('cams:')) camerasOf(to); else go(to);
+    if (act.startsWith('cams:')) camerasOf(to);
+    else if (act.startsWith('alarms:')) { keep('oxc.alarms.filter', to); keep('oxc.view.panel', 'alarms'); view('alarms'); } else go(to);
   });
 
   /** The line above the bands: which Milestone this is, and of when the figures are. */
@@ -468,7 +490,8 @@ export function statusPage(main, { chrome, options }) {
               h('tbody', { role: 'rowgroup' }, recorders.map(recorderRows))) : h('div', { class: 'ov-calm' }, mark('info', 'idle'), 'Milestone lists no recording servers.')),
           card('Cameras', ['go:dev:cameras', 'All cameras'],
             h('div', { class: 'ov-split' }, shareBar(parts.map((x) => [x.n, x.tone, x.label]))),
-            h('div', { class: 'ov-legend' }, [...parts, ...recording].map((x) => h('button', { class: 'ov-key', type: 'button', dataset: { act: `cams:${x.key}` } }, h('span', {}, mark(x.icon, x.tone), x.label), h('b', {}, n(x.n))))))),
+            h('div', { class: 'ov-legend' }, [...parts, ...recording].map((x) => h('button', { class: 'ov-key', type: 'button', dataset: { act: `cams:${x.key}` } }, h('span', {}, mark(x.icon, x.tone), x.label), h('b', {}, n(x.n)))))),
+          alarms ? alarmCard(alarms.figures, alarms.error) : null),
         people ? h('div', { class: 'ov-stack ov-side' },
           card('Users and roles', null, h('div', { class: 'ov-rows' },
             line('go:users:basic', null, 'Users', n(people.users)), line('go:roles', null, 'Roles', n(people.roles)), line('go:groups', null, 'User groups', n(people.groups)),
@@ -490,8 +513,14 @@ export function statusPage(main, { chrome, options }) {
   fill(body, h('ak-empty', { kind: 'loading', heading: 'Reading the status' }));
   head(null);
   if (options?.state !== undefined) camerasOf(options.state);
+  const readAlarms = async () => {
+    if (alarms && Date.now() - alarms.at < 30000) return;
+    const at = Date.now();
+    try { alarms = { figures: await get('alarms/figures'), error: '', at }; } catch (e) { alarms = { figures: null, error: e.message, at }; }
+  };
   const loop = poll(main, async () => {
     loadCameras();
+    await readAlarms();
     try {
       const s = await get('status/system');
       if (!main.isConnected) return EVERY;
