@@ -345,7 +345,7 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "alarms_list",
         area: "alarms",
-        about: "Alarms of one state that the person may see, with priority, state and camera ids, and the priorities. `totals` counts them (1000 at most) by name, source, priority and state: use it, do not count. The newest 100 are listed. Who an alarm is assigned to is not given. Slow: ask for one state.",
+        about: "Alarms of one state that the person may see, with priority, state and camera ids, and the priorities. `totals` counts them (1000 at most) by name, source, priority and state: use it, do not count. The newest 50 are listed. Who an alarm is assigned to is not given. Slow: ask for one state.",
         says: "Alarms read",
         class: Read,
         method: "GET",
@@ -382,7 +382,7 @@ pub static TOOLS: &[Tool] = &[
     Tool {
         name: "alarm_stats_get",
         area: "alarms",
-        about: "The alarms of a period. `totals` counts all of them by name, source, priority and state, the most frequent first: use it, do not count. The newest 100 are listed. Slow.",
+        about: "The alarms of a period. `totals` counts all of them by name, source, priority and state, the most frequent first: use it, do not count. The newest 20 are listed. Slow.",
         says: "Alarms of a period read",
         class: Read,
         method: "GET",

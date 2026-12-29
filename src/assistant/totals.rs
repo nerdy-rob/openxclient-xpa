@@ -5,8 +5,11 @@ use serde_json::{json, Map, Value};
 
 /// The names a total lists, the most frequent first.
 const NAMED_AT_MOST: usize = 20;
-/// The alarms given as rows beside their totals, the newest.
-const ALARMS_AT_MOST: usize = 100;
+/// The alarms given as rows beside their totals, the newest: few of a period, which is asked for its counts. A long list
+/// costs a local model many seconds.
+fn listed(tool: &str) -> usize {
+    if tool == "alarm_stats_get" { 20 } else { 50 }
+}
 
 /// Whether the answer of this tool is counted here, and so may be larger than a model could read.
 pub fn counts(tool: &str) -> bool {
@@ -19,16 +22,16 @@ pub fn add(tool: &str, answer: &mut Value) {
     match tool {
         "cameras_config_list" => first(answer, codecs),
         "alarms_list" | "alarm_stats_get" => {
-            first(answer, alarms);
-            if let Some(rows) = answer["alarms"].as_array_mut() {
-                rows.truncate(ALARMS_AT_MOST);
+            first(answer, |a| alarms(a, listed(tool)));
+            if let Some(rows) = answer.get_mut("alarms").and_then(Value::as_array_mut) {
+                rows.truncate(listed(tool));
             }
         }
         _ => {}
     }
 }
 
-fn first(answer: &mut Value, totals: fn(&Map<String, Value>) -> Option<Value>) {
+fn first(answer: &mut Value, totals: impl Fn(&Map<String, Value>) -> Option<Value>) {
     let Some(old) = answer.as_object_mut() else { return };
     if let Some(totals) = totals(old) {
         let mut new = Map::from_iter([("totals".to_string(), totals)]);
@@ -106,7 +109,7 @@ fn codecs(answer: &Map<String, Value>) -> Option<Value> {
     Some(out)
 }
 
-fn alarms(answer: &Map<String, Value>) -> Option<Value> {
+fn alarms(answer: &Map<String, Value>, listed: usize) -> Option<Value> {
     let alarms = answer.get("alarms")?.as_array()?;
     let by = |at: &str| -> Vec<Value> {
         counted(alarms.iter().filter_map(|a| a.pointer(at)?.as_str())).into_iter().take(NAMED_AT_MOST).map(|(name, n)| json!({ "name": name, "alarms": n })).collect()
@@ -116,8 +119,8 @@ fn alarms(answer: &Map<String, Value>) -> Option<Value> {
     if answer.get("more") == Some(&json!(true)) {
         notes.push(format!("There are more: only the newest {} are counted.", alarms.len()));
     }
-    if alarms.len() > ALARMS_AT_MOST {
-        notes.push(format!("All {} are counted here; only the newest {ALARMS_AT_MOST} are listed below.", alarms.len()));
+    if alarms.len() > listed {
+        notes.push(format!("All {} are counted here; only the newest {listed} are listed below.", alarms.len()));
     }
     if !notes.is_empty() {
         out["note"] = json!(notes.join(" "));
@@ -157,8 +160,8 @@ mod tests {
         assert_eq!(value["totals"]["alarms"], 150);
         assert_eq!(value["totals"]["byName"], json!([{ "name": "Motion", "alarms": 100 }, { "name": "Door forced", "alarms": 50 }]));
         assert_eq!(value["totals"]["bySource"], json!([{ "name": "Gate", "alarms": 150 }]));
-        assert!(value["totals"]["note"].as_str().unwrap().contains("only the newest 100"));
-        assert_eq!(value["alarms"].as_array().unwrap().len(), 100);
+        assert!(value["totals"]["note"].as_str().unwrap().contains("only the newest 20"));
+        assert_eq!(value["alarms"].as_array().unwrap().len(), 20);
         assert_eq!(value["alarms"][0]["id"], 0);
         let mut none = json!({ "alarms": [] });
         add("alarms_list", &mut none);

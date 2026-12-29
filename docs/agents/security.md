@@ -375,7 +375,7 @@ made by the service after a press on a card (below).
   secret, token, apikey, api_key, credential(s), licensecode, licencecode or privatekey, at any depth; the keys of the
   tool's `hide`; every text goes through `log::scrub`. A file is not read at all. A route's answer over 256 KiB is
   refused, and the model is given at most 64 KiB of one. Lists of alarms may have 8 MiB: the service counts them all, puts
-  the totals first and gives the newest 100 as rows (`assistant\totals.rs`).
+  the totals first and gives the newest 50 as rows, of a period 20 (`assistant\totals.rs`).
 - **What is sent to the address**: the system message (ours, with the service's time and weekday, never the user's name),
   the talk (questions, answers, tool calls and their results) and the descriptions of the tools. The results hold what the
   tools read: names, descriptions, settings and states, user and role names, Activity and log lines (which name users and
