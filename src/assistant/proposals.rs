@@ -245,9 +245,9 @@ fn enabled(tool: &Tool, kind: &'static str, ids: &[String], on: bool, there: &Ha
             let word = |v: bool| if v { "Yes" } else { "No" }.to_string();
             let note = match kind {
                 _ if on => None,
-                "cameras" => Some("A disabled camera stops recording."),
-                "inputs" | "outputs" => None,
-                _ => Some("A disabled device stops recording."),
+                "cameras" => Some("A disabled camera stops recording. It is not deleted."),
+                "inputs" | "outputs" => Some("A disabled device is not deleted."),
+                _ => Some("A disabled device stops recording. It is not deleted."),
             };
             let changes = vec![Change { what: "Enabled".into(), before: word(!on), after: word(on) }];
             Item { note, ..item }.does(changes, Write { path: path_of(kind, id), body: json!({ "enabled": on }), seen: Seen::Listed { kind, key: "enabled", was }, back: vec![] })
@@ -600,6 +600,15 @@ pub async fn send_one(inside: &Inside, asker: &Asker, item: &Item) -> Result<(),
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_card_that_disables_a_device_says_that_it_is_not_deleted() {
+        let there = HashMap::from([("c1".to_string(), json!({ "name": "Gate", "enabled": true }))]);
+        for (name, kind) in [("cameras_enable_set", "cameras"), ("devices_enable_set", "microphones"), ("devices_enable_set", "outputs")] {
+            let items = enabled(crate::assistant::tool(name).unwrap(), kind, &["c1".to_string()], false, &there);
+            assert!(items[0].view()["note"].as_str().is_some_and(|n| n.contains("not deleted")), "{kind}");
+        }
+    }
 
     #[test]
     fn a_value_is_taken_only_as_the_driver_offers_it() {

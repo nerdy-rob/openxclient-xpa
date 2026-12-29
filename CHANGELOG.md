@@ -14,6 +14,7 @@ short line in plain words, `- **<Short name>**: <what the user can do now>.`; li
 
 ### Changed
 
+- **Assistant counts right**: The assistant gets cameras by codec, alarms and the retention time of storages counted in advance, so small models get them right too, and the card that disables a device says that it is not deleted.
 - **Choosing an event**: Where a rule, an alarm definition or an XRules node chooses its event, the event groups are in alphabetical order and groups without events are no longer listed.
 
 ## [1.5.0] - 2026-12-27

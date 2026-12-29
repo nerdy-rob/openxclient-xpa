@@ -90,7 +90,7 @@ With **Propose changes** on, you can ask for changes such as "rename my cameras 
 entrance cameras to 10 frames a second". The assistant can propose:
 
 - new names and descriptions of cameras, new names of microphones, speakers, metadata devices, inputs and outputs,
-- switching these on or off (a disabled camera stops recording),
+- switching these on or off (a disabled camera stops recording; it is not deleted),
 - codec, frame rate and resolution of one stream of cameras, as far as each camera offers them.
 
 It shows a **card**: what would change, before and after, and what cannot be changed, with why. Nothing is changed

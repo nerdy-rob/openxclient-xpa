@@ -66,7 +66,7 @@ pub static TOOLS: &[Tool] = &[
             DISABLED,
         ],
         &[],
-        "The configured streams of cameras: codec, frames per second, resolution, which stream is live or recorded, enabled. Without cameras or group all the person sees, in parts while `more` is true. A camera with `error` could not be read, or not wholly: say that of it, never that it has no codec, frame rate or resolution. Slow on a large system: ask for what is needed.",
+        "The configured streams of cameras: codec, frames per second, resolution, which stream is live or recorded, enabled. `totals` has the cameras counted by codec: use it, do not count. Without cameras or group all the person sees, in parts while `more` is true. A camera with `error` could not be read, or not wholly: say that of it, never that it has no codec, frame rate or resolution. Slow on a large system: ask for what is needed.",
     )),
     // ---------- changes: proposed, never made by the model
     always(write(
@@ -81,7 +81,7 @@ pub static TOOLS: &[Tool] = &[
     write(
         "cameras_enable_set", "Switching of cameras proposed", "/api/cameras/{id}",
         &[param("cameras", Body, Targets, true, "Camera ids, at most 200"), YES_NO],
-        "Proposes to switch cameras on or off (a disabled camera stops recording). Nothing changes until the person accepts the card.",
+        "Proposes to switch cameras on or off (a disabled camera stops recording). Never for a wish to delete: this deletes nothing, so say that you cannot delete. Nothing changes until the person accepts the card.",
     ),
     write(
         "cameras_stream_set", "Stream settings proposed", "/api/cameras/{id}/{part}",
@@ -218,7 +218,7 @@ pub static TOOLS: &[Tool] = &[
         "recorder_get", "servers", "Recording server read", "/api/recorders/{id}",
         &[param("id", Path, Id, true, "Recording server id, from things_find or system_status_get")],
         &["definitions", "hostName", "webServerUri", "activeWebServerUri", "publicWebserverHostName", "address", "diskPath", "path"],
-        "One recording server: settings, failover, multicast, its storages with how full they are (bytes), retention (minutes), size (MB), archives and devices. A part that may not be read is null. Slow.",
+        "One recording server: settings, failover, multicast, its storages with how full they are (bytes), retention, size (MB), archives and devices. A part that may not be read is null. Slow.",
     ),
     read(
         "recorder_busy_get", "servers", "Storage work checked", "/api/recorders/{id}/busy",
@@ -250,7 +250,7 @@ pub static TOOLS: &[Tool] = &[
     always(read(
         "system_status_get", "system", "System status read", "/api/status/system",
         &[], &["host", "uri", "path"],
-        "How the system is now: camera counts by state, recording servers with their storages (bytes, percent full, retention in minutes) and the list of problems, licences among them, worst first. Start here for \"is everything OK\". `ready: false` or an old `at` means the figures are not current: say so.",
+        "How the system is now: camera counts by state, recording servers with their storages (bytes, percent full, retention) and the list of problems, licences among them, worst first. Start here for \"is everything OK\". `ready: false` or an old `at` means the figures are not current: say so.",
     )),
     read(
         "service_status_get", "system", "Service status read", "/api/status",

@@ -14,6 +14,7 @@ mod claude;
 pub mod model;
 pub mod proposals;
 pub mod tools;
+mod totals;
 
 pub use tools::{tool, AREAS};
 
@@ -202,7 +203,8 @@ const LABEL_AT_MOST: usize = 40;
 const TONES: [&str; 4] = ["good", "warn", "bad", "info"];
 /// The largest answer of a route that is read at all.
 const ANSWER_AT_MOST: usize = 256 * 1024;
-/// The same for what the service reads itself for a proposal and no model sees: a list of devices of a large site.
+/// The same for what the service reads itself for a proposal and no model sees (a list of devices of a large site), and
+/// for what it counts for the model (`totals`).
 const OWN_AT_MOST: usize = 8 * 1024 * 1024;
 const TOO_MUCH: &str = "The answer is too much, ask for less: one thing, a smaller part or a filter.";
 
@@ -504,7 +506,7 @@ async fn answer(tool: &Tool, response: Response) -> Outcome {
     if status.is_success() && !json && response.headers().contains_key(header::CONTENT_TYPE) {
         return Outcome::Refused("This answer is a file, not something a model can read.".into());
     }
-    let Ok(body) = axum::body::to_bytes(response.into_body(), ANSWER_AT_MOST).await else { return Outcome::Refused(TOO_MUCH.into()) };
+    let Ok(body) = axum::body::to_bytes(response.into_body(), if totals::counts(tool.name) { OWN_AT_MOST } else { ANSWER_AT_MOST }).await else { return Outcome::Refused(TOO_MUCH.into()) };
     let value = serde_json::from_slice::<Value>(&body).ok();
     if !status.is_success() {
         let said = value.as_ref().and_then(|v| v["error"].as_str()).map(sentence);
@@ -519,6 +521,7 @@ async fn answer(tool: &Tool, response: Response) -> Outcome {
             if matches!(tool.name, "viewing_map_get" | "map_get") {
                 without_corners(&mut value);
             }
+            totals::add(tool.name, &mut value);
             Outcome::Answer(value)
         }
         None if body.is_empty() => Outcome::Answer(Value::Null),
